@@ -1,11 +1,11 @@
 {
- "v": "ee153f83",
+ "v": "f80e54cc",
  "date": "2026-11-15",
  "files": {
   "app.htm": 24701,
   "icon.png": 4831,
   "index.htm": 191,
-  "setup.htm": 37945,
+  "setup.htm": 37944,
   "lang-ru.json.gz": 13087,
   "lang-uk.json.gz": 13095
  }
