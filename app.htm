@@ -60,7 +60,7 @@ a.pill{text-decoration:none}
 .pill[aria-expanded="true"]{background:var(--panel-2)}
 .pill.on{color:rgb(var(--lamp));color:color-mix(in srgb, rgb(var(--lamp)) 55%, #fff);box-shadow:0 0 0 1.5px rgba(var(--lamp),.6) inset;font-variant-numeric:tabular-nums}
 .pill svg{color:rgb(var(--lamp));flex:none}
-/* a newer version of these pages is on GitHub: a tiny dot on Settings (Settings → Software installs it) */
+/* a newer version of these pages is on GitHub: a tiny dot on Settings (Settings → Maintenance installs it) */
 #setPill{position:relative;width:32px;padding:0;justify-content:center}
 #setPill svg{color:var(--muted)}
 #setPill.upd::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:rgb(var(--lamp));box-shadow:0 0 0 2px var(--panel),0 0 6px rgba(var(--lamp),.7)}
@@ -239,14 +239,6 @@ body.is-off .seg button.mode .md{opacity:.35;box-shadow:none}
 .item[aria-pressed="true"]::after{content:"";width:9px;height:9px;border-radius:50%;background:rgb(var(--lamp));flex:none}
 .more{margin-top:12px;width:100%}
 
-/* palettes */
-.pal-grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:128px;gap:8px;overflow-x:auto;padding:2px 16px 6px;margin:4px -16px 0;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none}
-.pal-grid::-webkit-scrollbar{display:none}
-.pal{scroll-snap-align:start}
-.pal{border:0;border-radius:12px;padding:0;background:var(--panel-2);text-align:left;overflow:hidden;box-shadow:0 0 0 1px var(--line) inset}
-.pal i{display:block;height:22px;background:linear-gradient(90deg,#3a3446,#4a4357)}
-.pal span{display:block;padding:7px 10px 8px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pal[aria-pressed="true"]{box-shadow:0 0 0 2px #fff inset}
 
 
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;background:#2f2a3b;padding:10px 16px;border-radius:14px;font-size:14px;transition:.25s;pointer-events:none;z-index:10;box-shadow:0 10px 30px rgba(0,0,0,.5)}
@@ -398,7 +390,7 @@ const BASE = 'http://' + HOST;
 if(QHOST) $('#setPill').href = 'setup.htm?host=' + encodeURIComponent(HOST);
 
 /* ---------- updates ----------
-   build.py writes the version below. Once a day (unless turned off in Settings → Software) the page asks
+   build.py writes the version below. Once a day (unless turned off in Settings → Maintenance) the page asks
    GitHub for dist/version.json, quietly and well after the lamp has loaded; nothing about the lamp is sent.
    A newer version puts a dot on Settings. Settings sets the source (?updsrc=) and installs the update. */
 const APPV = '__VER__', APPD = '__DATE__';
@@ -437,7 +429,6 @@ const SCENES = [
   {k:'pastel',    n:'Pastel',    d:'Soft tints blending',        fx:'Plasma',     pal:'Pastel',           sx:20, ix:80},
   {k:'spectrum',  n:'Spectrum',  d:'Slow drift through hues',    fx:'Colorloop',  pal:'Default',          sx:15, ix:200},
 ];
-const PAL_NAMES = {'* Random Cycle':'Random cycle','* Color 1':'Your color','* Colors 1&2':'Colors 1 & 2','* Color Gradient':'Color gradient','* Colors Only':'Colors only'};
 const COLORS = [
   ['Candle',[255,138,40]],['Warm',[255,180,100]],['Neutral',[255,228,200]],
   ['Cool',[205,225,255]],['Coral',[255,112,96]],['Apricot',[255,150,90]],
@@ -450,25 +441,46 @@ let S = null;               // last state from the lamp
 let nlEnd = 0, nlLock = 0;  // sleep timer: local end time, and a short window where lamp reports are ignored
 let effects = [], palettes = [], fxdata = [], palColors = {};
 let ws = null, wsOk = false, lastMsg = 0, liveAt = 0, pollT = null, dragging = null;
+let lampBusy = false;      // loadLamp() is asking the lamp for its lists
 
 /* ---------- transport ---------- */
 function setConn(kind, text){ const c=$('#conn'); c.className='pill conn '+kind; c.title=text; $('#connText').textContent=text;
   const sp=$('#setPill'); if(kind==='ok') sp.removeAttribute('aria-disabled'); else sp.setAttribute('aria-disabled','true');
   /* no setup.htm on the lamp (only the remote was uploaded): Settings opens the stock WLED settings */
-  if(kind==='ok' && !setupChecked){ setupChecked=1; fetch(sp.href,{method:'HEAD',cache:'no-store'}).then(r=>{ if(!r.ok){ sp.href=BASE+'/settings'; updDot(); } }).catch(()=>{}); } }
+  if(kind==='ok' && !setupChecked){ setupChecked=1; (QHOST ? fetch(sp.href,{method:'HEAD',cache:'no-store'}) : lampFetch('/setup.htm',{method:'HEAD'})).then(r=>{ if(!r.ok){ sp.href=BASE+'/settings'; updDot(); } }).catch(()=>{}); } }
 let setupChecked = 0;
-async function getJSON(path){
-  const r = await fetch(BASE+path, {cache:'no-store'});
-  if(!r.ok) throw new Error(r.status);
-  return r.json();
+/* The lamp gets one request at a time: an ESP8266 stalls or restarts when several arrive together.
+   A request that gets no answer in 8 s is dropped, so the ones behind it aren't stuck.
+   read: what to do with the answer (also inside the queue, so the next request waits for the whole reply). */
+let lampQ = Promise.resolve();
+function lampFetch(path, opt, read){
+  const run = () => { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
+    return fetch(BASE+path, Object.assign({cache:'no-store', signal:ac.signal}, opt)).then(read || (r => r)).finally(() => clearTimeout(t)); };
+  const r = lampQ.then(run); lampQ = r.catch(()=>{}); return r;
+}
+const getJSON = path => lampFetch(path, null, r => { if(!r.ok) throw new Error(r.status); return r.json(); });
+/* Commands go over the WebSocket. Without it they go by HTTP, one at a time: what piles up while a request
+   is on its way is merged into one command, so a slider drag never floods the lamp. */
+let httpPend = null, httpBusy = false;
+function mergeCmd(a, b){
+  const o = Object.assign({}, a, b);
+  if(a.seg && b.seg) o.seg = [Object.assign({}, a.seg[0], b.seg[0])];
+  if(a.nl && b.nl) o.nl = Object.assign({}, a.nl, b.nl);
+  return o;
 }
 async function send(obj){
-  if(ws && ws.readyState===1){ ws.send(JSON.stringify(obj)); return; }
-  try{
-    const r = await fetch(BASE+'/json/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({v:true},obj))});
-    const j = await r.json(); if(j && j.seg) onState(j);
-    setConn('ok','Connected');
-  }catch(e){ setConn('bad','Offline'); }
+  if(ws && ws.readyState===1){ try{ ws.send(JSON.stringify(obj)); return; }catch(e){} }
+  httpPend = httpPend ? mergeCmd(httpPend, obj) : obj;
+  if(httpBusy) return; httpBusy = true;
+  while(httpPend){
+    const o = httpPend; httpPend = null;
+    try{
+      const j = await lampFetch('/json/state', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({v:true},o))}, r => r.json());
+      if(j && j.seg) onState(j);
+      setConn('ok','Connected');
+    }catch(e){ setConn('bad','Offline'); }
+  }
+  httpBusy = false;
 }
 // leading + trailing throttle per channel, so sliders feel live without flooding the ESP8266
 const thr = {};
@@ -480,26 +492,42 @@ function throttled(key, fn, ms=110){
   else if(!t.timer){ t.timer=setTimeout(()=>{ t.timer=null; t.last=Date.now(); t.fn(); }, wait); }
 }
 
+let wsT = null, pingAt = 0;
+function wsGone(){ wsOk=false; ws=null; startPolling(); clearTimeout(wsT); wsT = setTimeout(connectWS, 4000); }
 function connectWS(){
-  try{ ws = new WebSocket('ws://'+HOST+'/ws'); }catch(e){ startPolling(); return; }
+  if(ws) return;
+  try{ ws = new WebSocket('ws://'+HOST+'/ws'); }catch(e){ ws=null; startPolling(); return; }
   ws.binaryType='arraybuffer';
-  ws.onopen = () => { wsOk=true; setConn('ok','Connected'); stopPolling(); if(!document.hidden) ws.send('{"lv":true}'); };
+  ws.onopen = () => { wsOk=true; lastMsg=Date.now(); setConn('ok','Connected'); stopPolling(); if(!document.hidden) ws.send('{"lv":true}'); if(!effects.length) loadLamp(); };
   ws.onmessage = e => {
     lastMsg = Date.now();
     if(typeof e.data !== 'string'){ onLive(new Uint8Array(e.data)); return; }
     try{ const j = JSON.parse(e.data); if(j.info) onInfo(j.info); if(j.state) onState(j.state); }catch(_){}
   };
-  ws.onclose = () => { wsOk=false; ws=null; startPolling(); setTimeout(connectWS, 4000); };
+  ws.onclose = wsGone;
   ws.onerror = () => { try{ ws.close() }catch(_){} };
+}
+/* A socket can die without saying so (the lamp restarted, the phone slept, Wi‑Fi changed): the page would
+   show "Connected" and send commands nowhere. While the page is visible the lamp sends its LED colours all the
+   time; after 10 s of silence we ask for the state, after 20 s we drop the socket and start again. */
+function watchWS(){
+  if(!ws || ws.readyState!==1 || document.hidden) return;
+  const idle = Date.now()-lastMsg;
+  if(idle > 20000){ const w = ws; w.onclose = w.onmessage = w.onerror = null; try{ w.close() }catch(e){} wsGone(); }
+  else if(idle > 10000 && Date.now()-pingAt > 5000){ pingAt = Date.now(); try{ ws.send('{"v":true}') }catch(e){} }
 }
 function startPolling(){ if(pollT) return; poll(); pollT=setInterval(poll, 3000); }
 function stopPolling(){ clearInterval(pollT); pollT=null; }
+let polling = false;
 async function poll(){
-  try{ const j = await getJSON('/json/si'); onInfo(j.info); onState(j.state); setConn('ok', 'Connected'); }
+  if(polling) return; polling = true;
+  try{ const j = await getJSON('/json/si'); onInfo(j.info); onState(j.state); setConn('ok', 'Connected'); if(!effects.length) loadLamp(); }
   catch(e){ setConn('bad','Offline'); }
+  polling = false;
 }
 document.addEventListener('visibilitychange', () => {
-  if(ws && ws.readyState===1) ws.send(document.hidden?'{"lv":false}':'{"lv":true}');
+  if(ws && ws.readyState===1){ try{ ws.send(document.hidden?'{"lv":false}':'{"lv":true}') }catch(e){} }
+  if(!document.hidden) lastMsg = Math.max(lastMsg, Date.now()-10000);   // nothing arrives while hidden: ask now, give it 10 s
   if(!document.hidden && !wsOk) poll();
   /* another phone may have saved or deleted a color meanwhile */
   if(!document.hidden && Date.now()-mycAt > 5000) setTimeout(loadColors, 600);
@@ -578,8 +606,8 @@ async function loadPalettes(){
     try{
       const j = await getJSON('/json/palx?page='+page);
       max = j.m||0; Object.assign(palColors, j.p||{});
-      renderPalGrid(); orbFromState();
-    }catch(e){ break; }
+      orbFromState();
+    }catch(e){ palLoading=false; break; }   // tried again the next time the lamp answers
     await new Promise(r=>setTimeout(r,180));
   }
 }
@@ -619,18 +647,19 @@ function onState(st){
 }
 
 /* ---------- power on "as it was before" ----------
-   WLED doesn't remember the light across a power cut. When Settings → Behavior is set to "As it was before",
-   the lamp starts with preset 250, and the remote keeps that preset up to date: 20 s after the light last
-   changed, and only while the lamp is on (so it never stores "off"). */
+   WLED doesn't remember the light across a power cut. When Settings → When power comes on is set to
+   "As it was before", the lamp starts with preset 250, and the remote keeps that preset up to date: 20 s after
+   the light last changed, and only while the lamp is on (so it never stores "off"). Not while the sleep timer
+   runs: it dims the lamp step by step, and a nearly dark lamp isn't the light to come back to. */
 let LAST = false, lastSnap = null, lastT = null;
 async function checkLast(){ try{ const c = await getJSON('/json/cfg'); LAST = !!(c.def && c.def.on && c.def.ps == 250); }catch(e){} }
 function rememberLast(){
-  if(!S || !S.on) return;
+  if(!S || !S.on || (S.nl && S.nl.on)) return;
   const g = S.seg[0], snap = JSON.stringify([S.bri, g.fx, g.sx, g.ix, g.pal, g.col, g.c1, g.c2, g.c3]);
   if(lastSnap === null){ lastSnap = snap; return; }      // the light as we found it is already what the lamp has
   if(!LAST || snap === lastSnap) return;
   clearTimeout(lastT);
-  lastT = setTimeout(() => { if(!S || !S.on) return; lastSnap = snap; send({psave:250, n:'Remote: last light', ib:true, sb:true}); }, 20000);
+  lastT = setTimeout(() => { if(!S || !S.on || (S.nl && S.nl.on)) return; lastSnap = snap; send({psave:250, n:'Remote: last light', ib:true, sb:true}); }, 20000);
 }
 
 /* ---------- touch-friendly sliders ----------
@@ -767,17 +796,17 @@ let MYC = store.get('colors@'+HOST,[]).filter(okC), mycAt = 0, mycBusy = false;
 function savedColors(){ return MYC; }
 function setMyc(l){ MYC = l; mycAt = Date.now(); store.set('colors@'+HOST, l); renderTiles(); }
 async function readColors(){
-  const r = await fetch(BASE+MYF, {cache:'no-store'});
-  if(r.status===404) return [];
-  if(!r.ok) throw new Error(r.status);
-  const j = await r.json().catch(()=>({}));
-  return (Array.isArray(j.colors) ? j.colors : []).filter(okC);
+  return lampFetch(MYF, null, async r => {
+    if(r.status===404) return [];
+    if(!r.ok) throw new Error(r.status);
+    const j = await r.json().catch(()=>({}));
+    return (Array.isArray(j.colors) ? j.colors : []).filter(okC);
+  });
 }
 async function writeColors(l){
   const fd = new FormData();
   fd.append('data', new Blob([JSON.stringify({v:1, colors:l})], {type:'application/json'}), MYF);
-  const r = await fetch(BASE+'/upload', {method:'POST', body:fd});
-  if(!r.ok) throw new Error(r.status);
+  await lampFetch('/upload', {method:'POST', body:fd}, r => { if(!r.ok) throw new Error(r.status); });
 }
 async function loadColors(){
   if(mycBusy) return;
@@ -819,6 +848,10 @@ $('#tiles').addEventListener('click', e => {
   }
   const b = e.target.closest('[data-rgb]'); if(!b) return;
   const c = b.dataset.rgb.split(',').map(Number); placeThumb(c); setColor(c,true);
+});
+$('#tiles').addEventListener('keydown', e => {
+  const del = e.target.closest && e.target.closest('[data-del]');
+  if(del && (e.key==='Enter' || e.key===' ')){ e.preventDefault(); e.stopPropagation(); askDelete(+del.dataset.del); }
 });
 function askDelete(i){
   const c = savedColors()[i]; if(!c) return;
@@ -889,7 +922,7 @@ function renderFxList(){
   const q = $('#fxSearch').value.trim().toLowerCase();
   const ids = effects.map((n,i)=>i).filter(i=>i>0 && usable(i) && (!q || effects[i].toLowerCase().includes(q)))
     .sort((a,b)=>effects[a].localeCompare(effects[b]));
-  $('#fxList').innerHTML = ids.length ? ids.map(i=>`<button class="item" data-fx="${i}" aria-pressed="false"><span>${effects[i]}</span></button>`).join('')
+  $('#fxList').innerHTML = ids.length ? ids.map(i=>`<button class="item" data-fx="${i}" aria-pressed="false"><span>${esc(effects[i])}</span></button>`).join('')
     : `<div class="item" style="color:var(--muted)">No effects match. Try another name</div>`;
   markFx(); placeParams();
 }
@@ -945,7 +978,7 @@ function renderParams(){
   const sliders = m.sliders.map((n,i)=>[n,i]).filter(([n])=>n!=='');
   PARAMS.dataset.has = sliders.length ? '1' : '';
   PARAMS.innerHTML = sliders.map(([n,i])=>{
-    const [key, def] = SL[i], label = n==='!' ? def : n;
+    const [key, def] = SL[i], label = n==='!' ? def : esc(n);
     const max = key==='c3' ? 31 : 255;
     return `<div class="ctl"><div class="row"><span class="label">${label}</span><span class="value" data-v="${key}"></span></div>
       <div class="slider thin"><input class="range thin" type="range" min="0" max="${max}" data-k="${key}" aria-label="${label}"><span class="knob" aria-hidden="true"></span></div></div>`;
@@ -969,22 +1002,6 @@ function syncParams(){
   if(!S) return; const sg = S.seg[0];
   PARAMS.querySelectorAll('[data-k]').forEach(el => { if(dragging!==el.dataset.k){ setRange(el, sg[el.dataset.k]??128); } showVal(el); });
 }
-function palName(i){ const n = palettes[i]||''; return PAL_NAMES[n] || n; }
-function renderPalGrid(){
-  const g = $('#palGrid'); if(!g || !palettes.length) return;
-  const cur = S ? S.seg[0].pal : 0, sg = S && S.seg[0];
-  if(!g.children.length){
-    g.innerHTML = palettes.map((n,i)=>`<button class="pal" data-pal="${i}" aria-pressed="${i===cur}"><i></i><span>${palName(i)}</span></button>`).join('');
-    g.addEventListener('click', e => {
-      const b = e.target.closest('[data-pal]'); if(!b || !S) return;
-      const id = +b.dataset.pal; S.seg[0].pal = id; syncParams(); orbFromState();
-      send({seg:[{id:0, pal:id}]});
-    });
-  }
-  const act = g.querySelector('[aria-pressed="true"]'); if(act && !g.dataset.scrolled){ g.dataset.scrolled=1; g.scrollLeft = Math.max(0, act.offsetLeft-16); }
-  g.querySelectorAll('[data-pal]').forEach(b => { const css = paletteCSS(+b.dataset.pal, sg); if(css) b.firstChild.style.background = 'linear-gradient(90deg,'+css+')'; });
-}
-
 function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 /* ---------- night light ---------- */
@@ -1001,7 +1018,7 @@ $('#nlOpts').addEventListener('click', e => {
   S.on=true; S.nl = Object.assign({}, S.nl, {on:true, dur:m, rem:m*60}); onState(S); setPop(false);
   toast('The lamp will fade off in '+m+' min');
 });
-$('#nlCancel').addEventListener('click', () => { if(!S) return; send({nl:{on:false}}); S.nl.on=false; renderTimer(); setPop(false); toast('Sleep timer canceled'); });
+$('#nlCancel').addEventListener('click', () => { if(!S) return; send({nl:{on:false}}); if(S.nl) S.nl.on=false; renderTimer(); setPop(false); toast('Sleep timer canceled'); });
 
 function renderTimer(){
   if(!S || !S.nl) return;
@@ -1025,24 +1042,31 @@ if(navigator.standalone) document.documentElement.classList.add('standalone');
   try{ localStorage.removeItem('lamp.recent2') }catch(e){}
   renderTiles();
   const tab = store.get('tab','color'); const tb = document.querySelector(`[data-tab="${tab}"]`); if(tb) tb.click();
+  await loadLamp();
+  connectWS();
+  setTimeout(checkUpd, 8000);       // GitHub, not the lamp, but still well after the remote is up
+  // tick the night-light countdown locally between updates, and keep an eye on the connection
+  setInterval(()=>{ if(S && S.nl && S.nl.on) renderTimer(); if(Date.now()-liveAt>3000) orbFromState(); watchWS(); }, 1000);
+})();
+/* What the remote needs from the lamp: effect and palette names, the state, your colors. Asked on start; if
+   the lamp was off or out of reach then, asked again as soon as it answers (otherwise the scenes stay empty). */
+async function loadLamp(){
+  if(lampBusy || effects.length) return; lampBusy = true;
   try{
     const j = await getJSON('/json');
-    effects = j.effects||[]; palettes = j.palettes||[];
+    const fd = await getJSON('/json/fxdata').catch(() => []);
+    effects = j.effects||[]; palettes = j.palettes||[]; fxdata = fd;
     onInfo(j.info);
-    try{ fxdata = await getJSON('/json/fxdata'); }catch(e){ fxdata=[]; }
-    renderFx(); onState(j.state); setConn('ok','Connected');
+    renderFx(); shownFx = null; onState(j.state); setConn('ok','Connected');
     await loadColors();
+    // the lamp's clock (for alarms) follows the phone; then see whether it should remember the last light
+    send({time: Math.floor(Date.now()/1000)}); checkLast();
+    setTimeout(loadPalettes, 1500);   // palette colours for the orb, fetched slowly so the ESP8266 stays responsive
   }catch(e){
     setConn('bad','Offline');
   }
-  connectWS();
-  setTimeout(loadPalettes, 2000);
-  // the lamp's clock (for schedules) follows the phone; then see whether it should remember the last light
-  setTimeout(() => { send({time: Math.floor(Date.now()/1000)}); checkLast(); }, 1500);   // palette previews, fetched slowly so the ESP8266 stays responsive
-  setTimeout(checkUpd, 8000);       // GitHub, not the lamp, but still well after the remote is up
-  // tick the night-light countdown locally between updates
-  setInterval(()=>{ if(S && S.nl && S.nl.on) renderTimer(); if(Date.now()-liveAt>3000) orbFromState(); }, 1000);
-})();
+  lampBusy = false;
+}
 window.__lamp = { onLive, onState: s=>onState(s) };
 })();
 </script>

@@ -141,7 +141,6 @@ background:linear-gradient(90deg,rgba(var(--lamp),.9) 0 calc(var(--pad)*2 + var(
 .btn:disabled{opacity:.5;cursor:default}
 .link{border:0;background:none;padding:0;font-size:14px;font-weight:600;color:rgb(var(--lamp))}
 .warn .t{color:var(--danger)}
-.add{margin-top:10px;width:100%}
 .val.ok{display:inline-flex;align-items:center;gap:5px;color:#7be0a2;font-weight:600}
 .val.ok svg{width:16px;height:16px;stroke-width:2.6}
 .tip{margin-top:12px;background:var(--panel);border-radius:var(--r);padding:15px 16px;box-shadow:0 0 0 1px var(--line) inset}
@@ -238,13 +237,13 @@ let C,D,I,PS=[],changed=new Set(),view='';
 const ACC=st('accent');if(ACC)document.documentElement.style.setProperty('--lamp',ACC);
 
 /* ---------- icons ---------- */
-const IC={tool:'M14.7 6.3a4 4 0 0 0-5.3 5.3L3.5 17.5a1.4 1.4 0 0 0 2 2l5.9-5.9a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.1-.4-.4-2.1z',sun:'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',restart:'M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5',wifi:'M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0M12 19.5h.01',
+const IC={tool:'M14.7 6.3a4 4 0 0 0-5.3 5.3L3.5 17.5a1.4 1.4 0 0 0 2 2l5.9-5.9a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.1-.4-.4-2.1z',wifi:'M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0M12 19.5h.01',
 sos:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6',
-tag:'M4 4h7l9 9-7 7-9-9zM8.5 8.5h.01',pow:'M12 3v8M6.4 6.8a8 8 0 1 0 11.2 0',
-moon:'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',bolt:'M13 3 5 14h6l-1 7 8-11h-6z',
+tag:'M4 4h7l9 9-7 7-9-9zM8.5 8.5h.01',
+moon:'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
 clock:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l3 2',
 alarm:'M12 6a7 7 0 1 0 0 14 7 7 0 1 0 0-14M12 9.5V13l2.2 1.6M3.5 6.5 6.8 3.6M20.5 6.5l-3.3-2.9M7 19.5l-1.5 1.5M17 19.5l1.5 1.5',plug:'M9 3v5M15 3v5M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4',
-box:'M4 5h16v4H4zM6 9v10h12V9M10 13h4',up:'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14',
+up:'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14',
 chip:'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
 link:'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
 home:'M4 11 12 4l8 7M6 9.5V20h12V9.5',live:'M12 12h.01M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8',
@@ -325,7 +324,7 @@ document.addEventListener('input',e=>{const t=e.target,k=t.dataset.b;
 const TZ=['GMT (UTC)','GMT/BST (UK)','CET/CEST (Central Europe)','EET/EEST (Eastern Europe)','US Eastern','US Central','US Mountain','US Arizona','US Pacific','China, Western Australia','Japan, Korea','Australia East','New Zealand','North Korea','India','Saskatchewan','Australia Central (no DST)','Australia Central','Hawaii','Novosibirsk','Alaska','Mexico Central'].map((t,i)=>[i,t]);
 const LANGS=[['','Same as this phone'],['en','English'],['ru','Русский'],['uk','Українська']];
 /* Updates of the remote and these settings (WLED itself is separate). build.py writes the version here
-   and dist/version.json on GitHub. Settings → Updates checks it; with auto-check on, the pages look
+   and dist/version.json on GitHub. Settings → Maintenance checks it; with auto-check on, the pages look
    once a day, quietly. Nothing about the lamp is sent. ?updsrc=URL points to another dist/ folder for testing
    (tools/serve_dist.py on a computer at home) and is remembered after a confirmation; ?updsrc= goes back to GitHub.
    Only this repository on GitHub and addresses on the home network are accepted, so a link from the internet
@@ -449,20 +448,10 @@ function field(f){
   if(ty=='x'){const val=typeof h=='function'?h(C,I):'',hint=typeof x=='function'?x(C,I):l;
     return `<div class="f${f[5]?' warn':''}"><div class="fr"><span class="tx"><span class="t">${p}</span>${hint?`<span class="h">${esc(hint)}</span>`:''}</span>${val===''?'':/^</.test(val)?val:`<span class="val">${esc(val)}</span>`}</div></div>`}
   if(ty=='L'){const t=V[p],v=t.v?t.v(C,I):'';return `<a class="item" href="#${p}"><span class="ic">${svg(t.ic)}</span><span class="tx"><span class="t">${t.t}</span></span>${v?`<span class="val">${esc(v)}</span>`:''}${svg('chev','chev')}</a>`}
-  if(ty=='T')return timers();
   if(ty=='K')return `<div id="mk">${mk()}</div>`;
   if(ty=='U')return `<div id="upd">${upHtml()}</div><div class="f"><div class="fr"><span class="tx"><span class="t" id="l-au">Check for updates automatically</span><span class="h">Once a day, from GitHub. Nothing about your lamp is sent.</span></span><button class="sw" id="au" role="switch" aria-checked="${autoUpd()}" aria-labelledby="l-au" data-act="${act(()=>{const on=!autoUpd();localStorage.setItem('lamp.autoupd',on);$('#au').setAttribute('aria-checked',on)})}"></button></div></div>`+
     (SRC!=SRC0?`<div class="f"><span class="t">Updates from</span><span class="h" style="overflow-wrap:anywhere">${esc(SRC)}</span></div>`:'');
   return '';
-}
-
-function timers(){
-  const T=tl();
-  const rows=T.map((t,i)=>{const hm=String(t.hour).padStart(2,'0')+':'+String(t.min).padStart(2,'0');
-    return `<div class="f"><div class="fr"><input class="inp tm" type="time" value="${hm}" data-t="${i}" data-k="time" aria-label="Time"><button class="sw" role="switch" aria-label="Timer on" aria-checked="${!!t.en}" data-t="${i}" data-k="en"></button></div>
-    <div class="days">${DN.map((d,j)=>`<button class="day" aria-label="${d}" aria-pressed="${!!(t.dow>>j&1)}" data-t="${i}" data-k="d${j}">${dayL(j)}</button>`).join('')}</div>
-    <div class="fr" style="margin-top:10px"><select class="inp" style="margin:0" data-t="${i}" data-k="macro" aria-label="Scene">${PRE().slice(PS.length?1:0).map(a=>`<option value="${a[0]}"${a[0]==t.macro?' selected':''}>${a[0]?esc(a[1]):'Choose a scene'}</option>`).join('')}</select><button class="link" data-t="${i}" data-k="del">Remove</button></div></div>`});
-  return (rows.join('')||`<div class="f"><span class="h">No timers yet.</span></div>`)+(T.length<8?`<div class="f"><button class="btn add" data-k="addT">Add a timer</button></div>`:'');
 }
 
 /* ---------- When power comes on, and Alarm (two pages, one store) ----------
@@ -545,17 +534,24 @@ function phoneTz(){const y=new Date().getFullYear(),o=m=>-new Date(y,m,1).getTim
   return M[a+','+b]??null}
 async function bhSave(){if(!BHD.size&&!changed.has('timers.ins'))return;bhInit();
   const T=tl();T.forEach((t,j)=>{const w=BH.timers[j];if(w&&w.t!='wled'&&t.macro!=P_TIMER+j){t.macro=P_TIMER+j;BHD.add('t'+j)}});setTimers(T);
-  if(T.length){if(!get(D,'if.ntp.en'))set('if.ntp.en',true);const z=phoneTz();if(z!=null&&get(D,'if.ntp.tz')!=z)set('if.ntp.tz',z)}
+  /* the lamp's clock follows the phone's time zone. Where WLED has no zone for it: UTC plus the phone's offset
+     right now (set again at every save, so it follows daylight saving whenever an alarm is edited) */
+  if(T.length){if(!get(D,'if.ntp.en'))set('if.ntp.en',true);const z=phoneTz(),off=z!=null?0:-new Date().getTimezoneOffset()*60;
+    if(get(D,'if.ntp.tz')!=(z??0))set('if.ntp.tz',z??0);if((get(D,'if.ntp.offset')||0)!=off)set('if.ntp.offset',off)}
   if(T.some((t,j)=>BH.timers[j]&&(BH.timers[j].t=='c'||BH.timers[j].t=='s'))&&!get(D,'light.tr.mode')){const m=get(D,'light.tr.mode');set('light.tr.mode',typeof m=='number'?1:true);set('light.tr.dur',7)}
   if(!BHD.size)return;
   const P=DEMO?clone(PJ):await getJ('/presets.json'),put2=(id,n,o)=>{if(o)P[id]=Object.assign({n},o)};
-  for(const k of BHD){
+  /* from here on a new change marks its key again and waits for the next save; if this one fails, the keys come back */
+  const keys=[...BHD];BHD.clear();
+  try{
+  for(const k of keys){
     if(k=='boot')put2(P_BOOT,'Remote: power on',pjson(BH.boot));
     else if(k=='last'){if(!P[P_LAST]){const st=DEMO?{}:await getJ('/json/state'),g=(st.seg||[])[0]||{};
       P[P_LAST]={n:'Remote: last light',on:true,bri:st.bri||200,seg:[{id:0,fx:g.fx||0,sx:g.sx,ix:g.ix,pal:g.pal||0,col:g.col||[[255,180,100]],c1:g.c1,c2:g.c2,c3:g.c3}]}}}
     else{const j=+k.slice(1);if(j<T.length)put2(P_TIMER+j,'Remote: alarm '+(j+1),pjson(BH.timers[j],1))}}
   for(let j=T.length;j<8;j++)if(P[P_TIMER+j]&&P[P_TIMER+j].rm)delete P[P_TIMER+j];
   if(!DEMO){await upload(new Blob([JSON.stringify(P)],{type:'application/json'}),'/presets.json','/upload','data');await post('/json/state',{time:Math.floor(Date.now()/1000)})}
+  }catch(e){keys.forEach(k=>BHD.add(k));throw e}
   PJ=P;PS=Object.keys(P).filter(k=>+k&&P[k].n).map(k=>[+k,P[k].n])}
 
 /* ---------- views ---------- */
@@ -565,7 +561,7 @@ function language(){
   return `<h1>Language</h1><p class="lead">English is built in. Other languages are small files kept on the lamp. Installing one downloads it from GitHub, so your phone needs the internet for that step.</p>
   <div class="list" style="margin-top:18px">${LANGS.map(([c,n])=>`<button class="opt" role="radio" aria-checked="${c==cur}" data-lang="${c}"><span class="r"></span><span class="tx"><span class="t" lang="${c||'en'}">${n}</span><span class="s">${!c?'Uses a language file if one is on the lamp':c=='en'?'Built in':!LF?'Checking…':has(c)?'On the lamp':'Not installed yet · about 13 KB'}</span></span></button>`).join('')}</div>
   <div class="sub">Language files</div><span class="h">Each phone keeps its own choice. Remove a file you don’t use to free space on the lamp.</span>
-  <div class="list">${(LF||[]).filter(f=>/^lang-/.test(f)).map(f=>`<div class="f"><div class="fr"><span class="t">${f}</span>${bt('Remove',()=>rmLang(f))}</div></div>`).join('')}
+  <div class="list">${(LF||[]).filter(f=>/^lang-[a-z]{2}\.json\.gz$/.test(f)).map(f=>`<div class="f"><div class="fr"><span class="t">${esc(f)}</span>${bt('Remove',()=>rmLang(f))}</div></div>`).join('')}
   <div class="f"><div class="fr"><span class="tx"><span class="t">Install from a file</span><span class="h">A lang‑xx.json.gz file you downloaded yourself.</span></span>${pick('.gz','Choose file',f=>putLang(f,f.name))}</div></div></div>`;
 }
 async function files(){
@@ -660,7 +656,7 @@ addEventListener('beforeunload',e=>{if(UP.s=='run')e.preventDefault()});
 function home(){
   const fix=C.ap.behav==0||C.ap.behav==3?`<div class="alert"><b>Your lamp can get locked out</b><p>If your Wi‑Fi password changes, you won’t be able to reach the lamp. Tap Fix it to create a backup access point.</p>${bt('Fix it',fixAP,'primary')}</div>`:
     !C.ap.pskl&&C.ap.behav!=3?`<div class="alert"><b>Backup access point has no password</b><p>While it’s open, anyone nearby could change your lamp’s settings.</p><a class="btn primary" href="#sos">Add a password</a></div>`:'';
-  return (newer()?banner():'')+`<div class="who"><span class="mini"></span><span><b>${esc(C.id.name.trim()||'Lamp')}</b><span>${I.wifi&&I.wifi.rssi?'On '+esc(get(C,'nw.ins.0.ssid'))+' · '+I.ip:'Access point mode · '+HOST}</span></span></div>${fix}`+
+  return (newer()?banner():'')+`<div class="who"><span class="mini"></span><span><b>${esc(C.id.name.trim()||'Lamp')}</b><span>${I.wifi&&I.wifi.rssi?'On '+esc(get(C,'nw.ins.0.ssid'))+' · '+esc(I.ip):'Access point mode · '+esc(HOST)}</span></span></div>${fix}`+
   GROUPS.map(ks=>`<div class="list grp">${ks.map(row).join('')}</div>`).join('')+
   `<button class="btn ghost more" data-act="${act(()=>{advOpen=!advOpen;render()})}" aria-expanded="${advOpen}">${advOpen?'Hide':'Other'}</button>`+
   (advOpen?`<div class="list grp">${ADV.map(row).join('')}<a class="item" href="http://${HOST}/settings"><span class="ic">${svg('ext')}</span><span class="tx"><span class="t">Classic WLED settings</span></span>${svg('chev','chev')}</a></div>`:'');
@@ -735,52 +731,53 @@ async function save(auto,quiet){
   if(!auto){b.disabled=true;b.textContent='Connecting…'}
   let o,rb,ok=0;
   try{await bhSave();o=patch();rb=needsRb();if(rb)o.rb=true;
+    /* sent: what this request carries. Something changed while it's on its way stays marked and is saved next
+       (it used to be forgotten: the page showed the new value, the lamp kept the old one). */
+    const sent=[...changed].map(p=>[p,JSON.stringify(get(D,p))]);
     if(Object.keys(o).length){const r=await post('/json/cfg',o);if(!r.ok)throw r}
-    for(const p of changed)if(/psk$/.test(p)){put(D,p.replace(/psk$/,'pskl'),(get(D,p)||'').length);put(D,p,undefined)}
-    for(const p of changed)put(C,p,clone(get(D,p)));for(const p of ['timers.ins','def','light.tr','if.ntp'])put(C,p,clone(get(D,p)));
-    changed.clear();BHD.clear();ok=1;if(!quiet||rb)toast(rb?'Saved. The lamp is restarting…':'Saved');
-  }catch(e){if(!quiet)toast('Couldn’t save. Is the lamp still on your Wi‑Fi?')}
+    for(const [p,v] of sent){const same=JSON.stringify(get(D,p))===v;
+      if(/psk$/.test(p)){if(same){put(D,p.replace(/psk$/,'pskl'),(get(D,p)||'').length);put(D,p,undefined);changed.delete(p)}continue}
+      put(C,p,v===undefined?undefined:JSON.parse(v));if(same)changed.delete(p)}
+    ok=1;conn(1,DEMO?'Demo':'Connected');if(!quiet||rb)toast(rb?'Saved. The lamp is restarting…':'Saved');
+  }catch(e){if(!DEMO)conn(0,'Offline');if(!quiet)toast('Couldn’t save. Is the lamp still on your Wi‑Fi?')}
   held.forEach(p=>changed.add(p));
   if(!auto){b.disabled=false;b.textContent='Connect';if(ok)render()}
-  const again=saving==2;saving=0;if(again||ok&&changed.size)bar();
+  const again=saving==2;saving=0;if(again||ok&&(changed.size||BHD.size))bar();
 }
 function undo(){D=clone(C);changed.clear();BH=null;BHD.clear();bhOpen=-1;render()}
 async function fixAP(){try{const r=await post('/json/cfg',{ap:{behav:1}});if(!r.ok)throw r;C.ap.behav=D.ap.behav=1;toast('Done. The lamp now opens its access point whenever Wi‑Fi is lost.');render()}catch(e){toast('Couldn’t reach the lamp.')}}
 async function restart(){try{await post('/json/state',{rb:true});toast('Restarting… back in about 10 seconds.')}catch(e){toast('Couldn’t reach the lamp.')}}
 async function upload(file,name,url,field){const fd=new FormData();fd.append(field,file,name);const r=await api(url,{method:'POST',body:fd});if(!r.ok)throw r}
-async function restore(f){try{const j=JSON.parse(await f.text()),cfg=!!(j.nw||j.hw);if(!confirm2((cfg?'Restore settings from ':'Restore scenes from ')+f.name+'?'))return;
-  await upload(f,cfg?'/cfg.json':'/presets.json','/upload','data');if(cfg)await post('/json/state',{rb:true});toast(cfg?'Restored. The lamp is restarting…':'Scenes restored.')}catch(e){toast('That file can’t be restored here.')}}
+/* a settings backup has nw and hw; a scenes backup is {"0":{},"1":{…},…}. Anything else (some other JSON) is refused:
+   it used to be written over the scenes. WLED 0.14 restarts by itself after cfg.json, so the restart request may get no answer. */
+async function restore(f){let cfg;
+  try{const j=JSON.parse(await f.text());cfg=!!(j&&j.nw&&j.hw);const k=j&&typeof j=='object'&&!Array.isArray(j)?Object.keys(j):[];
+    if(!cfg&&!(k.length&&k.every(x=>/^\d+$/.test(x)&&j[x]&&typeof j[x]=='object')))throw 0}catch(e){return toast('That file can’t be restored here.')}
+  if(!confirm2((cfg?'Restore settings from ':'Restore scenes from ')+f.name+'?'))return;
+  try{await upload(f,cfg?'/cfg.json':'/presets.json','/upload','data')}catch(e){return toast(NET)}
+  if(cfg){try{await post('/json/state',{rb:true})}catch(e){}}
+  else{try{const p=await getJ('/presets.json');PJ=p;BH=null;BHD.clear();PS=Object.keys(p).filter(k=>+k&&p[k].n).map(k=>[+k,p[k].n])}catch(e){}}
+  toast(cfg?'Restored. The lamp is restarting…':'Scenes restored.')}
 async function ota(f){if(!confirm2('Install '+f.name+'? Don’t unplug the lamp until it restarts.'))return;toast('Installing… keep the lamp plugged in.');
   try{await upload(f,f.name,'/update','update');toast('Installed. The lamp is restarting…')}catch(e){toast('The update didn’t install. The lamp keeps its current version.')}}
 const confirm2=q=>DEMO||window.confirm((window.T||String)(q));
 
 document.addEventListener('input',e=>{const t=e.target,p=t.dataset.p;
-  if(t.dataset.t!=null)return timerEdit(t);if(!p)return;
+  if(!p)return;
   if(t.classList.contains('range')){const v=+t.value;setRange(t,v);const f=V[view].f.find(f=>f[1]==p);$('#o-'+CSS.escape(p)).textContent=f[4].f(v);return set(p,v)}
   if(t.dataset.i!=null){const a=clone(get(D,p));a[t.dataset.i]=Math.max(0,Math.min(255,+t.value||0));return set(p,a)}
-  if(t.type=='number'){if(t.value==='')return;return set(p,Math.round(+t.value/+t.dataset.k*1000)/1000)}
+  if(t.type=='number'){if(t.value===''||isNaN(+t.value))return;const lo=t.min===''?-Infinity:+t.min,hi=t.max===''?Infinity:+t.max;return set(p,Math.round(Math.max(lo,Math.min(hi,+t.value))/+t.dataset.k*1000)/1000)}
   if(t.tagName=='SELECT')return set(p,+t.value);
   if(t.dataset.pw!=null){if(t.value){put(D,p,t.value);mark(p)}else{put(D,p,undefined);changed.delete(p);bar()}return}
   set(p,t.value)});
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset.t!=null&&t.tagName=='SELECT')timerEdit(t);
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.type=='number'&&t.dataset.p&&t.dataset.i==null&&t.value!==''){const v=get(D,t.dataset.p);if(v!=null)t.value=+(v*t.dataset.k).toFixed(2)}   // show what was kept (a number outside the limits is pulled back in)
   if(t.dataset.file&&t.files[0])acts[t.dataset.file](t.files[0]),t.value=''});
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
   if(t.dataset.act)return acts[t.dataset.act]();
-  if(t.dataset.t!=null||t.dataset.k=='addT')return timerEdit(t);
   const p=t.dataset.p;if(!p)return;
   if(t.dataset.sw){const [on,off]=JSON.parse(t.dataset.sw),now=t.getAttribute('aria-checked')!='true';t.setAttribute('aria-checked',now);set(p,now?on:off);if(MASTER.includes(p))render()}
   else if(t.dataset.v!=null){set(p,+t.dataset.v);t.parentNode.querySelectorAll(`[data-p="${p}"]`).forEach(o=>o.setAttribute('aria-checked',o===t))}});
-function timerEdit(t){
-  const all=get(D,'timers.ins')||[],T=tl(),sun=all.filter(x=>x.hour==255),k=t.dataset.k,x=T[+t.dataset.t];
-  if(k=='addT')T.push({en:1,hour:19,min:0,macro:PS[0]?PS[0][0]:0,dow:127});
-  else if(k=='del')T.splice(+t.dataset.t,1);
-  else if(k=='en'){x.en=x.en?0:1}
-  else if(k=='time'){const [h,m]=t.value.split(':');if(h==null)return;x.hour=+h;x.min=+m}
-  else if(k=='macro')x.macro=+t.value;
-  else if(k[0]=='d'){const j=+k[1];x.dow^=1<<j;if(!x.dow)x.dow^=1<<j}
-  put(D,'timers.ins',T.concat(sun));mark('timers.ins');
-  if(k!='time'&&k!='macro')render();
-}
 $('#save').onclick=()=>save(0);$('#undo').onclick=undo;
 document.addEventListener('click',e=>{if(e.target.id=='join')join()});
 async function join(){
@@ -810,7 +807,8 @@ async function load(){
     try{const s=await getJ('/json/state'),c=s.seg&&s.seg[0]&&s.seg[0].col[0];if(c&&s.on&&!ACC)document.documentElement.style.setProperty('--lamp',c.slice(0,3).join(','))}catch(e){}
     try{const p=await getJ('/presets.json');PJ=p;PJL=1;if(!BHD.size)BH=null;PS=Object.keys(p).filter(k=>+k&&p[k].n).map(k=>[+k,p[k].n]);if(view&&V[view])render()}catch(e){}
     loaded();
-    const ed=qs.get('edit');if(ed){const [p,v]=ed.split(':');set(p,isNaN(v)?v:+v);render()}
+    const ed=(DEVPAGE||DEMO)&&qs.get('edit');if(ed){   /* a test hook; never on a page served by the lamp, so a link can't change settings */
+      const [p,v]=ed.split(':');set(p,isNaN(v)?v:+v);render()}
     /* once a day, after the lamp has answered: never competes with loading it */
     if(!DEMO&&!VDEV&&autoUpd()&&(UPD.src!=SRC||Date.now()-(UPD.checked||0)>864e5))setTimeout(()=>check(1),5000);
   }catch(e){conn(0,'Offline');$('#main').innerHTML=`<h1>Settings</h1><div class="alert" style="margin-top:22px"><b>Can’t reach the lamp</b><p>Check that it’s plugged in and that your phone is on the same Wi‑Fi, not mobile data or a guest network.</p>${bt('Try again',load,'primary')}</div>`}

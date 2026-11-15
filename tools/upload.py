@@ -2,7 +2,7 @@
 """Upload the remote from dist/ to a lamp in one command (Python standard library only).
 
     python3 tools/upload.py LAMP-ADDRESS                 setup.htm, app.htm and icon.png (and index.htm
-                                                         if the lamp already has one)
+                                                         and the languages the lamp already has)
     python3 tools/upload.py LAMP-ADDRESS --with-index    first install of index.htm (/ opens the remote)
     python3 tools/upload.py LAMP-ADDRESS --remove-index  delete index.htm (/ shows the stock WLED page)
 
@@ -12,6 +12,8 @@ by hand through http://LAMP-ADDRESS/edit, carefully:
   - every file is read back and compared byte for byte, and uploaded again (up to 3 tries) if it
     differs (an upload can occasionally leave an empty file);
   - setup.htm goes first and app.htm after it, so a working page exists if something fails midway;
+  - languages already on the lamp (lang-xx.json.gz) are updated from lang/, like the phone update does:
+    otherwise new texts would show in English until the next update from the phone;
   - leftovers of an older layout (app.htm.gz, setup.htm.gz) are removed, because the lamp would
     serve them instead of the new files;
   - free space on the lamp is checked before anything is written, and again before each file: when
@@ -19,7 +21,7 @@ by hand through http://LAMP-ADDRESS/edit, carefully:
     for the new copy before it frees the old one, so an overwrite could fail).
 Running it again is always safe: it uploads the same files and checks them again.
 """
-import argparse, json, math, pathlib, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+import argparse, json, math, pathlib, re, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
@@ -114,20 +116,20 @@ def put(lamp, name, data, on_lamp):
                 why = f"read back {len(back):,} bytes instead of {len(data):,}"
             else:
                 tries = "" if attempt == 1 else f" (attempt {attempt})"
-                return True, f"{name:<10} {len(data):>7,} bytes  uploaded and verified{tries}{first}"
+                return True, f"{name:<16} {len(data):>7,} bytes  uploaded and verified{tries}{first}"
         except (OSError, urllib.error.URLError, ValueError, RuntimeError) as e:
             why = f"no answer ({e})"
-    return False, f"{name:<10} FAILED after {TRIES} tries: {why}"
+    return False, f"{name:<16} FAILED after {TRIES} tries: {why}"
 
 
 def remove(lamp, name):
     try:
         status, _ = lamp.delete(name)
     except (OSError, urllib.error.URLError) as e:
-        return False, f"{name:<10} could not be removed: no answer ({e})"
+        return False, f"{name:<16} could not be removed: no answer ({e})"
     if status != 200:
-        return False, f"{name:<10} could not be removed: the lamp answered {status}"
-    return True, f"{name:<10} removed"
+        return False, f"{name:<16} could not be removed: the lamp answered {status}"
+    return True, f"{name:<16} removed"
 
 
 def main():
@@ -169,6 +171,12 @@ def main():
             print("index.htm  is on the lamp, so it gets updated too")
         names.append("index.htm")   # last: it sends visitors to app.htm / setup.htm, which exist by then
     data = {n: (DIST / n).read_bytes() for n in names}
+    # languages the lamp has and this repository knows (one installed from somebody's own file is left alone)
+    for n in sorted(on_lamp):
+        f = ROOT / "lang" / n
+        if re.fullmatch(r"lang-[a-z]{2}\.json\.gz", n) and f.is_file():
+            names.append(n)
+            data[n] = f.read_bytes()
 
     drop = [n for n in LEFTOVERS if n in on_lamp]
     if args.remove_index and "index.htm" in on_lamp:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serve dist/ to the lamp's Settings -> Software, as if it were GitHub (for testing the phone update).
+"""Serve dist/ to the lamp's Settings -> Maintenance, as if it were GitHub (for testing the phone update).
 
     python3 tools/serve_dist.py            serves dist/ and lang/ on this computer's Wi-Fi address
     python3 tools/serve_dist.py --test     first builds a copy that differs only in its version, so a
@@ -7,7 +7,7 @@
     python3 tools/serve_dist.py --port N   another port (default 8800)
 
 Then open on the phone: http://LAMP-ADDRESS/setup.htm?updsrc=<printed address>, and Settings ->
-Software -> Check for updates. The page remembers the address; http://LAMP-ADDRESS/setup.htm?updsrc=
+Maintenance -> Check for updates. The page remembers the address; http://LAMP-ADDRESS/setup.htm?updsrc=
 goes back to GitHub. Only dist/ and lang/ are served (read only), with the CORS header browsers need.
 """
 import argparse, functools, pathlib, socket, subprocess, sys, tempfile
@@ -49,7 +49,7 @@ def lan_ip():
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Serve dist/ as an update source for Settings -> Software.")
+    ap = argparse.ArgumentParser(description="Serve dist/ as an update source for Settings -> Maintenance.")
     ap.add_argument("--port", type=int, default=8800)
     ap.add_argument("--test", action="store_true", help="serve a build that differs only in its version")
     ap.add_argument("--bind", default="0.0.0.0", help="address to listen on (default: all)")

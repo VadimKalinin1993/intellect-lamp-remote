@@ -17,7 +17,7 @@ icon.png is committed already compressed and is copied unchanged, so the build n
 
 Version: a short hash of the sources (app.htm, setup.htm, icon.png, lang/xx.json) plus the build date.
 It replaces __VER__ / __DATE__ in both pages (the unbuilt sources show "dev") and goes into
-dist/version.json with the size of every file. Settings -> Software reads version.json from GitHub to
+dist/version.json with the size of every file. Settings -> Maintenance reads version.json from GitHub to
 offer updates; version.json itself is never uploaded to the lamp. The date only changes when the hash
 does, so rebuilding unchanged sources gives the same files.
 
@@ -156,7 +156,7 @@ def main():
         gz = ROOT / "lang" / f"lang-{src.stem}.json.gz"
         gz.write_bytes(gzip.compress(data, 9, mtime=0))
         print(f"{gz.name}: {len(data):,} -> {gz.stat().st_size:,} bytes")
-    # version.json: what Settings -> Software compares with (only on GitHub, never on the lamp)
+    # version.json: what Settings -> Maintenance compares with (only on GitHub, never on the lamp)
     files = {f.name: f.stat().st_size for f in sorted(dist.iterdir())}
     files.update({f.name: f.stat().st_size for f in sorted((ROOT / "lang").glob("lang-*.json.gz"))})
     (dist / "version.json").write_text(json.dumps({"v": ver, "date": date, "files": files}, indent=1) + "\n")
