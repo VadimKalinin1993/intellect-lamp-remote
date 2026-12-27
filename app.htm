@@ -45,6 +45,7 @@ button{cursor:pointer}
 body::after{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top,0px);background:var(--ink);z-index:40;pointer-events:none}
 
 /* top bar */
+.blank .orb-hint{visibility:hidden}  /* a lamp that hasn't answered yet: nothing to promise */
 .top{position:relative;z-index:20}
 /* Wi-Fi status left, the pills centred between, a settings gear right */
 .bar{display:flex;align-items:center;gap:8px}
@@ -358,6 +359,133 @@ function apply(j){
 })();
 </script>
 <script>
+/* Several lamps, one app. The same block in app.htm and setup.htm (tools/build.py checks that).
+   The page is served by one lamp (self) and can control another one (host): WLED answers pages opened from
+   other addresses. The list of lamps and the choice are kept on this phone. Lamps are found through WLED's own
+   list of neighbours (/json/nodes) or added by hand in Settings → Lamps. A link can't choose a lamp: only the
+   stored list counts, and only home network addresses are accepted. With one lamp nothing of this is shown. */
+window.Lamps=(()=>{
+const G=(k,d)=>{try{const v=JSON.parse(localStorage.getItem('lamp.'+k));return v==null?d:v}catch(e){return d}},
+  W=(k,v)=>{try{localStorage.setItem('lamp.'+k,JSON.stringify(v))}catch(e){}},
+  q=new URLSearchParams(location.search),web=/^https?:$/.test(location.protocol),
+  dev=!web||/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname),
+  self=(dev&&q.get('host'))||(web&&!q.has('demo')&&location.host)||'',on=!!self&&self!='4.3.2.1';
+const okH=h=>typeof h=='string'&&/^(localhost|(127|10)(\.\d{1,3}){3}|(192\.168|169\.254)(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|[a-z0-9-]+\.(local|lan|home))(:\d{1,5})?$/i.test(h);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),clean=s=>typeof s=='string'?s.trim().slice(0,32):'';
+const arr=k=>{const a=G(k,[]);return Array.isArray(a)?a.filter(x=>x&&okH(x.h)):[]};
+/* L: [{h: address, n: name, m: MAC}]; HID: lamps removed by hand, so they aren't found again; ST: address -> last answer, 0 = no answer */
+let L=on?arr('lamps'):[],HID=on?arr('hid'):[],ST={},O={},busy=0,timer=0,shown='',pill,pop;
+if(on&&!L.some(x=>x.h==self))L.unshift({h:self,n:'',m:''});
+const cur=G('cur','');let host=L.some(x=>x.h==cur)?cur:self;
+const keep=()=>{W('lamps',L);W('hid',HID);draw()};
+/* the lamp's name; two lamps with the same name also get the end of their address */
+const tail=x=>L.filter(y=>(y.n||'Lamp')==(x.n||'Lamp')).length>1?' · '+(/^[\d.]+$/.test(x.h)?x.h.split('.').pop():x.h):'',label=x=>(x.n||'Lamp')+tail(x);
+/* what a lamp said about itself. The MAC tells lamps apart: the same MAC at a new address is the same lamp that moved */
+function note(o){
+  if(!on||!okH(o.h)&&o.h!=self)return;
+  const n=clean(o.n),m=o.m||'',twin=m&&L.find(y=>y.m==m&&y.h!=o.h);let x=L.find(y=>y.h==o.h),moved=0;
+  if(twin){
+    if(twin.h==self)return;
+    if(o.h==self){L=L.filter(y=>y!=twin);if(host==twin.h){host=self;W('cur',self);moved=1}}
+    else{L=L.filter(y=>y!=x);if(host==twin.h){host=o.h;W('cur',o.h);moved=1}twin.h=o.h;x=twin;x.n=n||x.n;keep()}
+  }
+  if(!x){x={h:o.h,n:'',m:''};L.push(x)}
+  if(twin&&o.h==self||n&&x.n!=n||m&&x.m!=m||!G('lamps',0)){x.n=n||x.n;x.m=m||x.m;keep()}
+  if(moved&&O.pick)O.pick(host);
+}
+/* JSON from a lamp. The page passes its own way to reach the current lamp (one request at a time) */
+async function ask(h,p,o){
+  const own=O.io&&O.io(h,p,o);if(own)return own;
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),5000);
+  try{const r=await fetch('http://'+h+p,Object.assign({cache:'no-store',signal:ac.signal},o));if(!r.ok)throw r.status;return await r.json()}finally{clearTimeout(t)}
+}
+async function probe(h){const j=await ask(h,'/json/si'),s=j.state,i=j.info;if(!i||!i.ver||!s)throw 0;const g=s.seg&&s.seg[0]||{};
+  return {n:i.name,m:i.mac,on:!!s.on,bri:s.bri,fx:g.fx,c:(g.col&&g.col[0]||[]).slice(0,3)}}
+/* ask self for its neighbours and add the new ones; gives the labels of the added lamps */
+async function find(){
+  if(!on||busy)return[];busy=1;const add=[];
+  try{
+    const j=await ask(self,'/json/nodes');
+    for(const d of Array.isArray(j.nodes)?j.nodes:[]){const h=d&&d.ip;
+      if(!okH(h)||h==self||HID.some(x=>x.h==h))continue;
+      if(L.some(x=>x.h==h)){note({h,n:d.name});continue}
+      try{const s=await probe(h),k=L.length;if(HID.some(x=>x.m&&x.m==s.m))continue;note({h,n:s.n,m:s.m});if(L.length>k)add.push(label(L.find(x=>x.h==h)))}catch(e){}
+    }
+  }catch(e){}
+  busy=0;return add;
+}
+/* by hand: the address as typed. Throws 'addr' or 'net' */
+async function add(t){
+  const h=String(t).trim().replace(/^https?:\/\//i,'').replace(/\/.*$/,'').toLowerCase();if(!okH(h))throw 'addr';
+  let s;try{s=await probe(h)}catch(e){throw 'net'}
+  HID=HID.filter(x=>x.h!=h&&(!x.m||x.m!=s.m));note({h,n:s.n,m:s.m});keep();
+}
+function remove(h){const x=L.find(y=>y.h==h);if(!x||h==self)return;L=L.filter(y=>y!=x);HID.push(x);const was=host==h;if(was){host=self;W('cur',self)}keep();if(was&&O.pick)O.pick(host)}
+
+/* ---------- the pill and its menu ---------- */
+const CSS=`.top{position:relative;z-index:20}
+.pill.lamp-pill{flex:none;display:none;max-width:min(42vw,170px);padding:0 9px 0 12px;cursor:pointer}
+.lamp-pill .nm{overflow:hidden;text-overflow:ellipsis}.lamp-pill .sx{flex:none;margin-left:-7px;white-space:pre}.lamp-pill .sx:empty{display:none}
+.lamp-pill .cd{flex:none;width:8px;height:8px;border-radius:50%;background:#6b6577}
+.lamp-pill .cd.ok{background:#7be0a2;box-shadow:0 0 6px #7be0a288}.lamp-pill .cd.bad{background:#ff8a7a}
+.pill.lamp-pill svg{color:var(--muted);margin-left:-2px;transition:transform .2s}.lamp-pill[aria-expanded=true] svg{transform:rotate(180deg)}
+.multi .pill.lamp-pill{display:inline-flex}
+.multi #conn{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lamp-pop{position:absolute;left:0;right:0;top:44px;padding:6px;border-radius:22px;background:#252130;box-shadow:0 0 0 1px var(--line) inset,0 20px 40px rgba(0,0,0,.55)}
+.lamp-pop[hidden]{display:none}
+.lamp-row{display:flex;align-items:center;border-radius:16px;padding-right:12px}
+.lamp-row.cur{background:rgba(255,255,255,.06)}
+.lamp-row>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:11px 12px;border:0;border-radius:16px;background:none;text-align:left;color:var(--text)}
+.lamp-row i{flex:none;width:30px;height:30px;border-radius:50%;background:#3b3547}
+.lamp-row .tx{min-width:0;display:block}
+.lamp-row b{display:block;font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lamp-row small{display:block;margin-top:1px;font-size:13px;color:var(--muted)}
+.lamp-sw{position:relative;flex:none;width:50px;height:30px;border:0;border-radius:15px;background:#3b3547;padding:0;transition:background .2s}
+.lamp-sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:9px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.lamp-sw[aria-checked=true]{background:rgb(var(--lamp))}.lamp-sw[aria-checked=true]::after{transform:translateX(20px)}
+.lamp-more{display:block;padding:12px;margin-top:2px;text-align:center;font-size:14px;font-weight:600;color:var(--muted);text-decoration:none}`;
+const glow=s=>!s||!s.on?'':s.fx?'background:conic-gradient(#ff9a5a,#ffd060,#7ade9c,#64a6ff,#a88aff,#ff80ac,#ff9a5a)':s.c.length==3?`background:rgb(${s.c.map(v=>+v||0)});box-shadow:0 0 12px rgba(${s.c.map(v=>+v||0)},.45)`:'';
+function draw(){
+  if(!pill)return;
+  document.documentElement.classList.toggle('multi',L.length>1);
+  const c=L.find(x=>x.h==host);pill.querySelector('.nm').textContent=c?c.n||'Lamp':'';pill.querySelector('.sx').textContent=c?tail(c):'';
+  if(pop.hidden)return;
+  const h=L.map(x=>{const s=ST[x.h],i=esc(x.h);return `<div class="lamp-row${x.h==host?' cur':''}"><button data-lamp="${i}" aria-current="${x.h==host}"><i style="${glow(s)}"></i><span class="tx"><b lang="zxx">${esc(label(x))}</b><small>${s==null?'Connecting…':!s?'No connection':s.on?'On · '+Math.max(1,Math.round(s.bri/2.55))+'%':'Off'}</small></span></button>${s?`<button class="lamp-sw" role="switch" aria-label="Power" aria-checked="${s.on}" data-lsw="${i}"></button>`:''}</div>`}).join('')+
+    `<a class="lamp-more" data-nav href="setup.htm${dev&&q.get('host')?'?host='+encodeURIComponent(self):''}#lamps">Add or remove lamps</a>`;
+  if(h==shown)return;shown=h;
+  const f=document.activeElement,k=f&&pop.contains(f)&&(f.dataset.lamp?`[data-lamp="${f.dataset.lamp}"]`:f.dataset.lsw?`[data-lsw="${f.dataset.lsw}"]`:'');
+  pop.innerHTML=h;const e=k&&pop.querySelector(k);if(e)e.focus({preventScroll:true});
+}
+/* every lamp gets one small request, all lamps side by side */
+function refresh(){L.forEach(({h})=>{const own=h==host&&O.state&&O.state();if(own){ST[h]=own;return}
+  const t0=Date.now();probe(h).then(s=>{if((ST[h]&&ST[h].t||0)<t0){ST[h]=s;note({h,n:s.n,m:s.m});draw()}},()=>{ST[h]=0;draw()})});draw()}
+function open(v){if(v&&O.busy&&O.busy())return;pop.hidden=!v;pill.setAttribute('aria-expanded',v);clearInterval(timer);if(v){shown='';refresh();timer=setInterval(()=>document.hidden||refresh(),4000)}}
+async function choose(h){open(false);if(h==host)return;if(O.before)await O.before();busy=0;host=h;W('cur',h);draw();O.pick(h)}
+function power(h,v){const s=ST[h];if(!s)return;ST[h]=Object.assign({},s,{on:v,t:Date.now()+1500});draw();
+  if(h==host&&O.power)return O.power(v);
+  ask(h,'/json/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:v,v:true})}).catch(()=>{ST[h]=0;draw()})}
+/* o: io(h,path,opt) own way to the current lamp; state() its last known light; power(on); before() the switch; pick(h) do it; busy() */
+function mount(o){
+  O=o;if(!on)return;
+  const st=document.createElement('style');st.textContent=CSS;document.head.append(st);
+  const c=document.querySelector('#conn');
+  pill=document.createElement('button');pill.className='pill lamp-pill';pill.id='lampPill';pill.setAttribute('aria-haspopup','true');pill.setAttribute('aria-expanded','false');
+  pill.innerHTML='<span class="cd" aria-hidden="true"></span><span class="nm" lang="zxx"></span><span class="sx" lang="zxx"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>';
+  c.after(pill);
+  pop=document.createElement('div');pop.className='lamp-pop';pop.id='lampPop';pop.hidden=true;document.querySelector('.top').append(pop);
+  pill.onclick=()=>open(pop.hidden);
+  pop.addEventListener('click',e=>{const a=e.target.closest('[data-lamp]'),s=e.target.closest('[data-lsw]');
+    if(s)power(s.dataset.lsw,s.getAttribute('aria-checked')!='true');else if(a)choose(a.dataset.lamp);else if(e.target.closest('a'))setTimeout(()=>open(false),0)});
+  /* capture: other menus stop their clicks from bubbling */
+  document.addEventListener('click',e=>{if(!pop.hidden&&!pop.contains(e.target)&&!pill.contains(e.target))open(false)},true);
+  document.addEventListener('keydown',e=>{if(e.key=='Escape'&&!pop.hidden){open(false);pill.focus()}});
+  draw();
+}
+return{on,self,get host(){return host},get list(){return L},get hidden(){return HID},label,note,find,add,remove,mount,
+  conn(k){if(pill)pill.querySelector('.cd').className='cd '+k}};
+})();
+</script>
+<script>
 (() => {
 'use strict';
 /* Moving between the remote and Settings: always start at the top with the keyboard closed. On a
@@ -378,16 +506,16 @@ const store = {
   get(k, d){ try{ const v = localStorage.getItem('lamp.'+k); return v==null ? d : JSON.parse(v) }catch(e){ return d } },
   set(k, v){ try{ localStorage.setItem('lamp.'+k, JSON.stringify(v)) }catch(e){} }
 };
-// Where the lamp is: ?host=… → the page's own host (when served by the lamp) → saved/default address.
+// Where the lamp is: ?host=… → the lamp chosen in the menu → the page's own host (when served by the lamp) → saved/default address.
 /* joined the lamp's own recovery hotspot: go straight to the screen that reconnects it */
 if(location.hostname==='4.3.2.1'){ location.replace('setup.htm'); }
 /* ?host= is only for development (a page opened from a file or a local server). When the lamp serves
-   the page, the page always talks to that lamp, so a link can't point it at another device. */
+   the page, only the lamps list kept on this phone can point it at another lamp (see Lamps above), never a link. */
 const DEVPAGE = !/^https?:$/.test(location.protocol) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const QHOST = DEVPAGE ? qs.get('host') : null;
-const HOST = QHOST || (/^https?:$/.test(location.protocol) && location.host ? location.host : store.get('host','192.168.1.133'));
-const BASE = 'http://' + HOST;
-if(QHOST) $('#setPill').href = 'setup.htm?host=' + encodeURIComponent(HOST);
+let HOST = Lamps.host || store.get('host','192.168.1.133'), BASE = 'http://' + HOST;
+let GEN = 0;                // goes up with every switch to another lamp; answers from before are dropped
+if(QHOST) $('#setPill').href = 'setup.htm?host=' + encodeURIComponent(QHOST);
 
 /* ---------- updates ----------
    build.py writes the version below. Once a day (unless turned off in Settings → Maintenance) the page asks
@@ -444,19 +572,21 @@ let ws = null, wsOk = false, lastMsg = 0, liveAt = 0, pollT = null, dragging = n
 let lampBusy = false;      // loadLamp() is asking the lamp for its lists
 
 /* ---------- transport ---------- */
-function setConn(kind, text){ const c=$('#conn'); c.className='pill conn '+kind; c.title=text; $('#connText').textContent=text;
+function setConn(kind, text){ const c=$('#conn'); c.className='pill conn '+kind; c.title=text; $('#connText').textContent=text; Lamps.conn(kind);
   const sp=$('#setPill'); if(kind==='ok') sp.removeAttribute('aria-disabled'); else sp.setAttribute('aria-disabled','true');
-  /* no setup.htm on the lamp (only the remote was uploaded): Settings opens the stock WLED settings */
-  if(kind==='ok' && !setupChecked){ setupChecked=1; (QHOST ? fetch(sp.href,{method:'HEAD',cache:'no-store'}) : lampFetch('/setup.htm',{method:'HEAD'})).then(r=>{ if(!r.ok){ sp.href=BASE+'/settings'; updDot(); } }).catch(()=>{}); } }
-let setupChecked = 0;
+  /* no setup.htm next to this page (only the remote was uploaded): Settings opens the lamp's stock WLED settings */
+  if(kind==='ok' && !setupChecked){ setupChecked=1; (QHOST || HOST!==Lamps.self ? fetch(sp.href,{method:'HEAD',cache:'no-store'}) : lampFetch('/setup.htm',{method:'HEAD'})).then(r=>{ if(!r.ok){ noSetup=true; sp.href=BASE+'/settings'; updDot(); } }).catch(()=>{}); } }
+let setupChecked = 0, noSetup = false;
 /* The lamp gets one request at a time: an ESP8266 stalls or restarts when several arrive together.
    A request that gets no answer in 8 s is dropped, so the ones behind it aren't stuck.
    read: what to do with the answer (also inside the queue, so the next request waits for the whole reply). */
 let lampQ = Promise.resolve();
 function lampFetch(path, opt, read){
-  const run = () => { const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
+  const g = GEN, never = () => new Promise(()=>{});   // after a switch to another lamp nobody waits for this answer
+  const run = () => { if(g!==GEN) return never(); const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
     return fetch(BASE+path, Object.assign({cache:'no-store', signal:ac.signal}, opt)).then(read || (r => r)).finally(() => clearTimeout(t)); };
-  const r = lampQ.then(run); lampQ = r.catch(()=>{}); return r;
+  const r = lampQ.then(run).then(v => g===GEN ? v : never(), e => { if(g!==GEN) return never(); throw e; });
+  lampQ = r.catch(()=>{}); return r;
 }
 const getJSON = path => lampFetch(path, null, r => { if(!r.ok) throw new Error(r.status); return r.json(); });
 /* Commands go over the WebSocket. Without it they go by HTTP, one at a time: what piles up while a request
@@ -601,8 +731,8 @@ function avgFromCss(id, sg){
 }
 let palLoading = false;
 async function loadPalettes(){
-  if(palLoading) return; palLoading=true;
-  for(let page=0, max=0; page<=max; page++){
+  if(palLoading) return; palLoading=true; const g = GEN;
+  for(let page=0, max=0; page<=max && g===GEN; page++){
     try{
       const j = await getJSON('/json/palx?page='+page);
       max = j.m||0; Object.assign(palColors, j.p||{});
@@ -613,12 +743,10 @@ async function loadPalettes(){
 }
 
 /* ---------- incoming ---------- */
-function onInfo(i){
-  /* nothing shown from info for now */
-}
+function onInfo(i){ if(i && i.mac) Lamps.note({h:HOST, n:i.name, m:i.mac}); }
 function onState(st){
   if(!st || !st.seg) return;
-  S = st; const sg = st.seg[0];
+  S = st; const sg = st.seg[0]; document.body.classList.remove('blank');
   if(st.nl && st.nl.on && st.nl.rem>0 && Date.now()>nlLock && st.nl.rem <= (st.nl.dur||0)*60) nlEnd = Date.now() + st.nl.rem*1000;
   // power + orb
   const orb = $('#orb');
@@ -712,10 +840,11 @@ function paintSquircle(el){
   el.style.borderRadius = '0';
 }
 function squircle(el, r){ el.dataset.sq = r; paintSquircle(el); if(sqRO) sqRO.observe(el); }
-$('#orb').addEventListener('click', () => {
+function togglePower(){
   if(!S) return;
   S.on = !S.on; onState(S); send({on:S.on});
-});
+}
+$('#orb').addEventListener('click', togglePower);
 const bri = $('#bri');
 bri.addEventListener('input', () => {
   dragging='bri'; setRange(bri, +bri.value);
@@ -1042,8 +1171,11 @@ if(navigator.standalone) document.documentElement.classList.add('standalone');
   try{ localStorage.removeItem('lamp.recent2') }catch(e){}
   renderTiles();
   const tab = store.get('tab','color'); const tb = document.querySelector(`[data-tab="${tab}"]`); if(tb) tb.click();
-  await loadLamp();
-  connectWS();
+  Lamps.mount({io: (h, p, o) => h===HOST && getLamp(p, o), pick: switchLamp,
+    state: () => S && !$('#conn').classList.contains('bad') && {on:!!S.on, bri:S.bri, fx:S.seg[0].fx, c:S.seg[0].col[0].slice(0,3)},
+    power: v => { if(S && !!S.on!==v) togglePower(); }});
+  await startLamp();
+  setTimeout(findLamps, 4000); setTimeout(findLamps, 45000);   // a lamp that has just started needs up to half a minute to see the others
   setTimeout(checkUpd, 8000);       // GitHub, not the lamp, but still well after the remote is up
   // tick the night-light countdown locally between updates, and keep an eye on the connection
   setInterval(()=>{ if(S && S.nl && S.nl.on) renderTimer(); if(Date.now()-liveAt>3000) orbFromState(); watchWS(); }, 1000);
@@ -1061,11 +1193,33 @@ async function loadLamp(){
     await loadColors();
     // the lamp's clock (for alarms) follows the phone; then see whether it should remember the last light
     send({time: Math.floor(Date.now()/1000)}); checkLast();
-    setTimeout(loadPalettes, 1500);   // palette colours for the orb, fetched slowly so the ESP8266 stays responsive
+    const g = GEN; setTimeout(() => g===GEN && loadPalettes(), 1500);   // palette colours for the orb, fetched slowly so the ESP8266 stays responsive
   }catch(e){
     setConn('bad','Offline');
   }
   lampBusy = false;
+}
+async function startLamp(){ const g = GEN; await loadLamp(); if(g===GEN) connectWS(); }
+const getLamp = (p, o) => lampFetch(p, o, r => { if(!r.ok) throw new Error(r.status); return r.json(); });
+async function findLamps(){ const n = await Lamps.find(); if(n.length) toast('Found another lamp: '+n.join(', ')); }
+/* Another lamp in the same page (no reload: the page's own lamp may be off by now). Everything known about the
+   old lamp is dropped, above all what was still waiting to be sent to it. */
+function switchLamp(h){
+  GEN++; HOST = h; BASE = 'http://'+h;
+  clearTimeout(lastT); clearTimeout(wsT); stopPolling();
+  if(ws){ ws.onopen = ws.onclose = ws.onmessage = ws.onerror = null; try{ ws.close() }catch(e){} }
+  for(const k in thr){ clearTimeout(thr[k].timer); delete thr[k]; }
+  ws = null; wsOk = false; lampQ = Promise.resolve(); httpPend = null; httpBusy = polling = lampBusy = palLoading = mycBusy = false;
+  S = null; effects = []; palettes = []; fxdata = []; palColors = {}; shownFx = null; dragging = null;
+  LAST = false; lastSnap = lastT = null; nlEnd = nlLock = 0; liveFrame = null; liveAt = 0; mycAt = 0;
+  MYC = store.get('colors@'+h, []).filter(okC);
+  if(noSetup) $('#setPill').href = BASE+'/settings';
+  closeConfirm(); setPop(false); $('#fxSearch').value = '';
+  document.body.classList.add('is-off','blank'); $('#orb').classList.add('off'); setRange(bri, bri.min); $('#briVal').textContent = '\u00a0'; document.documentElement.style.setProperty('--glow', 0);
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.remove('mode'));
+  $('#nlPill').classList.remove('on'); $('#nlText').textContent = 'Sleep timer';
+  PARAMS.hidden = true; renderTiles(); renderFx(); setConn('', 'Connecting…');
+  startLamp();
 }
 window.__lamp = { onLive, onState: s=>onState(s) };
 })();

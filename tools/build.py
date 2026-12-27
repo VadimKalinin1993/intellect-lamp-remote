@@ -25,6 +25,9 @@ Shared scenes: Settings -> Smart home -> Siri offers the remote's scenes as comm
 once, as SCENES in app.htm; the build copies that array into setup.htm's /*SCENES*/0 placeholder (the
 unbuilt setup.htm reads it from app.htm next to it instead).
 
+Shared lamps list: the script that keeps the list of lamps and draws its menu is written in both pages, so
+each still works on its own; the build stops if the two copies differ.
+
     python3 tools/build.py --out DIR --salt TEXT   a test build with a different version (see serve_dist.py)
 """
 import argparse, datetime, gzip, hashlib, json, pathlib, re, shutil, subprocess, sys
@@ -103,6 +106,14 @@ def scenes():
     return m.group(1)
 
 
+def lamps(name):
+    """The <script> with the list of lamps, which both pages carry word for word."""
+    m = re.search(r"<script>\n/\* Several lamps, one app\..*?</script>", (ROOT / name).read_text(), flags=re.S)
+    if not m:
+        sys.exit(f"{name}: no Lamps block")
+    return m.group(0)
+
+
 def version(dist, salt):
     """(hash, date): the hash of the sources, and the date it first appeared (kept from version.json)."""
     h = hashlib.sha256(salt.encode())
@@ -129,6 +140,8 @@ def main():
     ver, date = version(dist, args.salt)
     for old in dist.iterdir():
         old.unlink()
+    if lamps("app.htm") != lamps("setup.htm"):
+        sys.exit("The Lamps block (window.Lamps) must be the same in app.htm and setup.htm")
     inflate = js((ROOT / "tools" / "vendor" / "tiny-inflate.js").read_text())
     inflate = "/*tiny-inflate MIT (c) Devon Govett*/" + inflate
     for name in PAGES:

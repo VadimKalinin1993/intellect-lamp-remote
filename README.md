@@ -75,6 +75,17 @@ Anyone on the same Wi‑Fi can open `http://LAMP-ADDRESS/app.htm` on their own p
 
 Saved custom colors are kept on the lamp (in `colors.json`), so they're the same on every phone. The language is chosen on each phone.
 
+## Several lamps, one app
+
+Put the app on each lamp (see [Install](#install-about-2-minutes)), then open it from any of them. The other WLED lamps on your Wi‑Fi are found on their own within a minute, and a button with the lamp's name appears at the top of the remote and the settings:
+
+- tap it to see every lamp, its color and brightness, and to turn any of them on or off;
+- tap a name to switch: the remote and the settings now work with that lamp. Colors, alarms and everything else stay separate for each lamp.
+
+**Settings → Lamps** removes a lamp from the list or adds one by its address, if it isn't found. The list is kept on each phone. An update from the phone installs on every lamp in the list that has the app.
+
+The app still opens from the lamp whose address you saved to the Home Screen. If that one is unplugged, open the app from another lamp: `http://OTHER-LAMP-ADDRESS/app.htm`. Give the lamps different names (**Settings → Lamp name**), and reserve their addresses in your router so they don't change.
+
 ## Settings
 
 Tap **Settings** at the top of the remote. Everyday things come first, in plain words, grouped without headings:

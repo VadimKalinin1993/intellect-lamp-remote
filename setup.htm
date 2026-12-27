@@ -204,6 +204,133 @@ function apply(j){
 })();
 </script>
 <script>
+/* Several lamps, one app. The same block in app.htm and setup.htm (tools/build.py checks that).
+   The page is served by one lamp (self) and can control another one (host): WLED answers pages opened from
+   other addresses. The list of lamps and the choice are kept on this phone. Lamps are found through WLED's own
+   list of neighbours (/json/nodes) or added by hand in Settings → Lamps. A link can't choose a lamp: only the
+   stored list counts, and only home network addresses are accepted. With one lamp nothing of this is shown. */
+window.Lamps=(()=>{
+const G=(k,d)=>{try{const v=JSON.parse(localStorage.getItem('lamp.'+k));return v==null?d:v}catch(e){return d}},
+  W=(k,v)=>{try{localStorage.setItem('lamp.'+k,JSON.stringify(v))}catch(e){}},
+  q=new URLSearchParams(location.search),web=/^https?:$/.test(location.protocol),
+  dev=!web||/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname),
+  self=(dev&&q.get('host'))||(web&&!q.has('demo')&&location.host)||'',on=!!self&&self!='4.3.2.1';
+const okH=h=>typeof h=='string'&&/^(localhost|(127|10)(\.\d{1,3}){3}|(192\.168|169\.254)(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|[a-z0-9-]+\.(local|lan|home))(:\d{1,5})?$/i.test(h);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),clean=s=>typeof s=='string'?s.trim().slice(0,32):'';
+const arr=k=>{const a=G(k,[]);return Array.isArray(a)?a.filter(x=>x&&okH(x.h)):[]};
+/* L: [{h: address, n: name, m: MAC}]; HID: lamps removed by hand, so they aren't found again; ST: address -> last answer, 0 = no answer */
+let L=on?arr('lamps'):[],HID=on?arr('hid'):[],ST={},O={},busy=0,timer=0,shown='',pill,pop;
+if(on&&!L.some(x=>x.h==self))L.unshift({h:self,n:'',m:''});
+const cur=G('cur','');let host=L.some(x=>x.h==cur)?cur:self;
+const keep=()=>{W('lamps',L);W('hid',HID);draw()};
+/* the lamp's name; two lamps with the same name also get the end of their address */
+const tail=x=>L.filter(y=>(y.n||'Lamp')==(x.n||'Lamp')).length>1?' · '+(/^[\d.]+$/.test(x.h)?x.h.split('.').pop():x.h):'',label=x=>(x.n||'Lamp')+tail(x);
+/* what a lamp said about itself. The MAC tells lamps apart: the same MAC at a new address is the same lamp that moved */
+function note(o){
+  if(!on||!okH(o.h)&&o.h!=self)return;
+  const n=clean(o.n),m=o.m||'',twin=m&&L.find(y=>y.m==m&&y.h!=o.h);let x=L.find(y=>y.h==o.h),moved=0;
+  if(twin){
+    if(twin.h==self)return;
+    if(o.h==self){L=L.filter(y=>y!=twin);if(host==twin.h){host=self;W('cur',self);moved=1}}
+    else{L=L.filter(y=>y!=x);if(host==twin.h){host=o.h;W('cur',o.h);moved=1}twin.h=o.h;x=twin;x.n=n||x.n;keep()}
+  }
+  if(!x){x={h:o.h,n:'',m:''};L.push(x)}
+  if(twin&&o.h==self||n&&x.n!=n||m&&x.m!=m||!G('lamps',0)){x.n=n||x.n;x.m=m||x.m;keep()}
+  if(moved&&O.pick)O.pick(host);
+}
+/* JSON from a lamp. The page passes its own way to reach the current lamp (one request at a time) */
+async function ask(h,p,o){
+  const own=O.io&&O.io(h,p,o);if(own)return own;
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),5000);
+  try{const r=await fetch('http://'+h+p,Object.assign({cache:'no-store',signal:ac.signal},o));if(!r.ok)throw r.status;return await r.json()}finally{clearTimeout(t)}
+}
+async function probe(h){const j=await ask(h,'/json/si'),s=j.state,i=j.info;if(!i||!i.ver||!s)throw 0;const g=s.seg&&s.seg[0]||{};
+  return {n:i.name,m:i.mac,on:!!s.on,bri:s.bri,fx:g.fx,c:(g.col&&g.col[0]||[]).slice(0,3)}}
+/* ask self for its neighbours and add the new ones; gives the labels of the added lamps */
+async function find(){
+  if(!on||busy)return[];busy=1;const add=[];
+  try{
+    const j=await ask(self,'/json/nodes');
+    for(const d of Array.isArray(j.nodes)?j.nodes:[]){const h=d&&d.ip;
+      if(!okH(h)||h==self||HID.some(x=>x.h==h))continue;
+      if(L.some(x=>x.h==h)){note({h,n:d.name});continue}
+      try{const s=await probe(h),k=L.length;if(HID.some(x=>x.m&&x.m==s.m))continue;note({h,n:s.n,m:s.m});if(L.length>k)add.push(label(L.find(x=>x.h==h)))}catch(e){}
+    }
+  }catch(e){}
+  busy=0;return add;
+}
+/* by hand: the address as typed. Throws 'addr' or 'net' */
+async function add(t){
+  const h=String(t).trim().replace(/^https?:\/\//i,'').replace(/\/.*$/,'').toLowerCase();if(!okH(h))throw 'addr';
+  let s;try{s=await probe(h)}catch(e){throw 'net'}
+  HID=HID.filter(x=>x.h!=h&&(!x.m||x.m!=s.m));note({h,n:s.n,m:s.m});keep();
+}
+function remove(h){const x=L.find(y=>y.h==h);if(!x||h==self)return;L=L.filter(y=>y!=x);HID.push(x);const was=host==h;if(was){host=self;W('cur',self)}keep();if(was&&O.pick)O.pick(host)}
+
+/* ---------- the pill and its menu ---------- */
+const CSS=`.top{position:relative;z-index:20}
+.pill.lamp-pill{flex:none;display:none;max-width:min(42vw,170px);padding:0 9px 0 12px;cursor:pointer}
+.lamp-pill .nm{overflow:hidden;text-overflow:ellipsis}.lamp-pill .sx{flex:none;margin-left:-7px;white-space:pre}.lamp-pill .sx:empty{display:none}
+.lamp-pill .cd{flex:none;width:8px;height:8px;border-radius:50%;background:#6b6577}
+.lamp-pill .cd.ok{background:#7be0a2;box-shadow:0 0 6px #7be0a288}.lamp-pill .cd.bad{background:#ff8a7a}
+.pill.lamp-pill svg{color:var(--muted);margin-left:-2px;transition:transform .2s}.lamp-pill[aria-expanded=true] svg{transform:rotate(180deg)}
+.multi .pill.lamp-pill{display:inline-flex}
+.multi #conn{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lamp-pop{position:absolute;left:0;right:0;top:44px;padding:6px;border-radius:22px;background:#252130;box-shadow:0 0 0 1px var(--line) inset,0 20px 40px rgba(0,0,0,.55)}
+.lamp-pop[hidden]{display:none}
+.lamp-row{display:flex;align-items:center;border-radius:16px;padding-right:12px}
+.lamp-row.cur{background:rgba(255,255,255,.06)}
+.lamp-row>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:11px 12px;border:0;border-radius:16px;background:none;text-align:left;color:var(--text)}
+.lamp-row i{flex:none;width:30px;height:30px;border-radius:50%;background:#3b3547}
+.lamp-row .tx{min-width:0;display:block}
+.lamp-row b{display:block;font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lamp-row small{display:block;margin-top:1px;font-size:13px;color:var(--muted)}
+.lamp-sw{position:relative;flex:none;width:50px;height:30px;border:0;border-radius:15px;background:#3b3547;padding:0;transition:background .2s}
+.lamp-sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:9px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.lamp-sw[aria-checked=true]{background:rgb(var(--lamp))}.lamp-sw[aria-checked=true]::after{transform:translateX(20px)}
+.lamp-more{display:block;padding:12px;margin-top:2px;text-align:center;font-size:14px;font-weight:600;color:var(--muted);text-decoration:none}`;
+const glow=s=>!s||!s.on?'':s.fx?'background:conic-gradient(#ff9a5a,#ffd060,#7ade9c,#64a6ff,#a88aff,#ff80ac,#ff9a5a)':s.c.length==3?`background:rgb(${s.c.map(v=>+v||0)});box-shadow:0 0 12px rgba(${s.c.map(v=>+v||0)},.45)`:'';
+function draw(){
+  if(!pill)return;
+  document.documentElement.classList.toggle('multi',L.length>1);
+  const c=L.find(x=>x.h==host);pill.querySelector('.nm').textContent=c?c.n||'Lamp':'';pill.querySelector('.sx').textContent=c?tail(c):'';
+  if(pop.hidden)return;
+  const h=L.map(x=>{const s=ST[x.h],i=esc(x.h);return `<div class="lamp-row${x.h==host?' cur':''}"><button data-lamp="${i}" aria-current="${x.h==host}"><i style="${glow(s)}"></i><span class="tx"><b lang="zxx">${esc(label(x))}</b><small>${s==null?'Connecting…':!s?'No connection':s.on?'On · '+Math.max(1,Math.round(s.bri/2.55))+'%':'Off'}</small></span></button>${s?`<button class="lamp-sw" role="switch" aria-label="Power" aria-checked="${s.on}" data-lsw="${i}"></button>`:''}</div>`}).join('')+
+    `<a class="lamp-more" data-nav href="setup.htm${dev&&q.get('host')?'?host='+encodeURIComponent(self):''}#lamps">Add or remove lamps</a>`;
+  if(h==shown)return;shown=h;
+  const f=document.activeElement,k=f&&pop.contains(f)&&(f.dataset.lamp?`[data-lamp="${f.dataset.lamp}"]`:f.dataset.lsw?`[data-lsw="${f.dataset.lsw}"]`:'');
+  pop.innerHTML=h;const e=k&&pop.querySelector(k);if(e)e.focus({preventScroll:true});
+}
+/* every lamp gets one small request, all lamps side by side */
+function refresh(){L.forEach(({h})=>{const own=h==host&&O.state&&O.state();if(own){ST[h]=own;return}
+  const t0=Date.now();probe(h).then(s=>{if((ST[h]&&ST[h].t||0)<t0){ST[h]=s;note({h,n:s.n,m:s.m});draw()}},()=>{ST[h]=0;draw()})});draw()}
+function open(v){if(v&&O.busy&&O.busy())return;pop.hidden=!v;pill.setAttribute('aria-expanded',v);clearInterval(timer);if(v){shown='';refresh();timer=setInterval(()=>document.hidden||refresh(),4000)}}
+async function choose(h){open(false);if(h==host)return;if(O.before)await O.before();busy=0;host=h;W('cur',h);draw();O.pick(h)}
+function power(h,v){const s=ST[h];if(!s)return;ST[h]=Object.assign({},s,{on:v,t:Date.now()+1500});draw();
+  if(h==host&&O.power)return O.power(v);
+  ask(h,'/json/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:v,v:true})}).catch(()=>{ST[h]=0;draw()})}
+/* o: io(h,path,opt) own way to the current lamp; state() its last known light; power(on); before() the switch; pick(h) do it; busy() */
+function mount(o){
+  O=o;if(!on)return;
+  const st=document.createElement('style');st.textContent=CSS;document.head.append(st);
+  const c=document.querySelector('#conn');
+  pill=document.createElement('button');pill.className='pill lamp-pill';pill.id='lampPill';pill.setAttribute('aria-haspopup','true');pill.setAttribute('aria-expanded','false');
+  pill.innerHTML='<span class="cd" aria-hidden="true"></span><span class="nm" lang="zxx"></span><span class="sx" lang="zxx"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>';
+  c.after(pill);
+  pop=document.createElement('div');pop.className='lamp-pop';pop.id='lampPop';pop.hidden=true;document.querySelector('.top').append(pop);
+  pill.onclick=()=>open(pop.hidden);
+  pop.addEventListener('click',e=>{const a=e.target.closest('[data-lamp]'),s=e.target.closest('[data-lsw]');
+    if(s)power(s.dataset.lsw,s.getAttribute('aria-checked')!='true');else if(a)choose(a.dataset.lamp);else if(e.target.closest('a'))setTimeout(()=>open(false),0)});
+  /* capture: other menus stop their clicks from bubbling */
+  document.addEventListener('click',e=>{if(!pop.hidden&&!pop.contains(e.target)&&!pill.contains(e.target))open(false)},true);
+  document.addEventListener('keydown',e=>{if(e.key=='Escape'&&!pop.hidden){open(false);pill.focus()}});
+  draw();
+}
+return{on,self,get host(){return host},get list(){return L},get hidden(){return HID},label,note,find,add,remove,mount,
+  conn(k){if(pill)pill.querySelector('.cd').className='cd '+k}};
+})();
+</script>
+<script>
 (()=>{'use strict';
 /* Moving between the remote and Settings: always start at the top with the keyboard closed. On a
    Home Screen app iOS can otherwise keep the old scroll or keyboard offset, which pushes the top pills
@@ -219,11 +346,12 @@ document.addEventListener('click', e => {
 
 const $=s=>document.querySelector(s),qs=new URLSearchParams(location.search),DEMO=qs.has('demo');
 const st=k=>{try{return JSON.parse(localStorage.getItem('lamp.'+k))}catch(e){}};
-/* ?host= only on a page opened from a file or a local server: served by the lamp, the page always talks to that lamp */
+/* ?host= only on a page opened from a file or a local server. SELF is the lamp that serves this page (languages live
+   there); HOST is the lamp being set up: SELF, or another one chosen in the menu (see Lamps above) */
 const DEVPAGE=!/^https?:$/.test(location.protocol)||/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname),QHOST=DEVPAGE?qs.get('host'):null;
-const HOST=QHOST||(!DEMO&&/^https?:$/.test(location.protocol)&&location.host?location.host:st('host')||'4.3.2.1');
+const SELF=Lamps.self||st('host')||'4.3.2.1',HOST=Lamps.host||SELF;
 const DEV={'/json/cfg':'cfg','/json/info':'info','/json/state':'state','/presets.json':'presets','/json/eff':'eff','/json/pal':'pal'};
-const api=(p,o)=>DEMO?(o?new Promise(r=>setTimeout(()=>r({ok:1,json:()=>({})}),500)):fetch('dev/'+DEV[p]+'.json')):fetch('http://'+HOST+p,Object.assign({cache:'no-store'},o));
+const api=(p,o,h=HOST)=>DEMO?(o?new Promise(r=>setTimeout(()=>r({ok:1,json:()=>({})}),500)):fetch('dev/'+DEV[p]+'.json')):fetch('http://'+h+p,Object.assign({cache:'no-store'},o));
 const getJ=async p=>{const r=await api(p);if(!r.ok)throw r;return r.json()};
 const post=(p,o)=>api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});
 const P=p=>p.split('.').map(k=>/^\d+$/.test(k)?+k:k);
@@ -236,7 +364,7 @@ let C,D,I,PS=[],changed=new Set(),view='';
 const ACC=st('accent');if(ACC)document.documentElement.style.setProperty('--lamp',ACC);
 
 /* ---------- icons ---------- */
-const IC={tool:'M14.7 6.3a4 4 0 0 0-5.3 5.3L3.5 17.5a1.4 1.4 0 0 0 2 2l5.9-5.9a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.1-.4-.4-2.1z',wifi:'M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0M12 19.5h.01',
+const IC={bulb:'M9.5 18.5h5M10.5 21.5h3M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.7.5 1.1 1.2 1.1 2v.2h5.4v-.2c0-.8.4-1.5 1.1-2A6.5 6.5 0 0 0 12 2.5z',tool:'M14.7 6.3a4 4 0 0 0-5.3 5.3L3.5 17.5a1.4 1.4 0 0 0 2 2l5.9-5.9a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.1-.4-.4-2.1z',wifi:'M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0M12 19.5h.01',
 sos:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6',
 tag:'M4 4h7l9 9-7 7-9-9zM8.5 8.5h.01',
 moon:'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
@@ -358,6 +486,7 @@ sos:{t:'Backup access point',ic:'sos',v:c=>({0:'After power‑on',1:'When Wi‑F
  ['pw','ap.psk','Access point password','8 characters or more. Without one, anyone nearby can change the lamp while its access point is open.','ap.pskl'],
  ['sw','ap.hide','Hide the name','You’ll have to type the name to join.'],['n','ap.chan','Wi‑Fi channel','Change only if your phone can’t see the access point.',{min:1,max:13}],
  ['x','Access point address','Open this in the browser once you’ve joined.',c=>get(c,'ap.ip').join('.')]]},
+lamps:{t:'Lamps',ic:'bulb',v:()=>Lamps.list.length>1?Lamps.list.length:'',own:1},
 name:{t:'Lamp name',ic:'tag',v:c=>c.id.name.trim(),d:'The name you see on your router, in the WLED app and in this remote.',
  f:[['in','id.name','Lamp name',0,{max:32}]]},
 nightlight:{t:'Built‑in sleep timer',ic:'moon',d:'Used by the WLED app, a button on the lamp and Home Assistant. The remote’s Sleep timer sets its own length.',
@@ -419,6 +548,8 @@ sec:{t:'Security',ic:'lock',d:'Anyone on your Wi‑Fi can control and set up the
  f:[['sw','ota.aota','Developer updates','Allows ArduinoOTA uploads from a computer. Turn off if you don’t use them.'],
  ['x','Update lock and factory reset','A lock password and a full reset live on the classic WLED page.',()=>`<a class="btn" href="http://${HOST}/settings/sec">Open</a>`]]}};
 const GROUPS=[['power','alarm','sync','smart'],['wifi','lang','name','care']],ADV=['hardware','time','nightlight','live','firmware','sec'];
+/* Lamps: on the main list once there are several, under Other while there's one */
+if(Lamps.on)(Lamps.list.length>1?GROUPS[1]:ADV).unshift('lamps');
 let advOpen=false;
 
 /* ---------- small builders ---------- */
@@ -565,7 +696,7 @@ function language(){
   <div class="f"><div class="fr"><span class="tx"><span class="t">Install from a file</span><span class="h">A lang‑xx.json.gz file you downloaded yourself.</span></span>${pick('.gz','Choose file',async f=>{try{if(await putLang(f,f.name)){toast('Installed');render()}}catch(e){toast(typeof e=='string'?e:NET);LF=null;render()}})}</div></div></div>`;
 }
 async function files(){
-  try{if(DEMO)LF=['lang-ru.json.gz','lang-uk.json.gz'];else{const r=await fetch('http://'+HOST+'/edit?list=/',{cache:'no-store'});LF=(await r.json()).map(f=>f.name.replace(/^\//,''))}}catch(e){LF=[]}
+  try{if(DEMO)LF=['lang-ru.json.gz','lang-uk.json.gz'];else{const r=await api('/edit?list=/',0,SELF);LF=(await r.json()).map(f=>f.name.replace(/^\//,''))}}catch(e){LF=[]}
   if(view=='lang')render();
 }
 /* The lamp's storage is small: two languages fit, a third usually doesn't. When a new one has no room, offer to
@@ -573,17 +704,17 @@ async function files(){
 const lfile=c=>'lang-'+c+'.json.gz',lname=f=>(LANGS.find(l=>lfile(l[0])==f)||[0,f])[1];
 async function putLang(b,name){if(!/^lang-[a-z]{2}\.json\.gz$/.test(name))return toast('That isn’t a language file.');
   if(!DEMO){
-    let fs,on={};try{fs=(await getJ('/json/info')).fs;for(const f of await (await api('/edit?list=/')).json())on[f.name.replace(/^\//,'')]=f.size}catch(e){throw NET}
+    let fs,on={};try{fs=(await (await api('/json/info',0,SELF)).json()).fs;for(const f of await (await api('/edit?list=/',0,SELF)).json())on[f.name.replace(/^\//,'')]=f.size}catch(e){throw NET}
     const free=()=>fs&&fs.t?fs.t-fs.u+(on[name]!=null?blk(on[name]):0):1e9,need=blk(b.size)+4;
     if(free()<need){
       const others=Object.keys(on).filter(f=>/^lang-[a-z]{2}\.json\.gz$/.test(f)&&f!=name);
       if(!others.length)throw 'Not enough space on the lamp.';
       if(!window.confirm((window.T||String)('Not enough space on the lamp for another language. Remove '+others.map(lname).join(', ')+'? Phones that use it will show English.')))return null;
-      for(const f of others){if(!(await api('/edit',{method:'DELETE',body:new URLSearchParams({path:'/'+f})})).ok)throw NET;fs.u-=blk(on[f]);delete on[f]}
+      for(const f of others){if(!(await api('/edit',{method:'DELETE',body:new URLSearchParams({path:'/'+f})},SELF)).ok)throw NET;fs.u-=blk(on[f]);delete on[f]}
       if(free()<need)throw 'Not enough space on the lamp.'}
-    if(on[name]!=null&&fs&&fs.t&&fs.t-fs.u<need){await api('/edit',{method:'DELETE',body:new URLSearchParams({path:'/'+name})})}   // the old copy first: no room for both
-    await upload(b,'/'+name,'/upload','data');
-    const back=await api('/'+name);if(!back.ok||(await back.arrayBuffer()).byteLength!=b.size){try{await api('/edit',{method:'DELETE',body:new URLSearchParams({path:'/'+name})})}catch(e){}throw 'Not enough space on the lamp.'}}
+    if(on[name]!=null&&fs&&fs.t&&fs.t-fs.u<need){await api('/edit',{method:'DELETE',body:new URLSearchParams({path:'/'+name})},SELF)}   // the old copy first: no room for both
+    await upload(b,'/'+name,'/upload','data',SELF);
+    const back=await api('/'+name,0,SELF);if(!back.ok||(await back.arrayBuffer()).byteLength!=b.size){try{await api('/edit',{method:'DELETE',body:new URLSearchParams({path:'/'+name})},SELF)}catch(e){}throw 'Not enough space on the lamp.'}}
   LF=null;return name.slice(5,7)}
 const useLang=c=>{localStorage.setItem('lamp.lang',JSON.stringify(c));location.reload()};
 async function pickLang(c){
@@ -593,14 +724,18 @@ async function pickLang(c){
   catch(e){return toast('Couldn’t download it. Check the phone’s internet, or install the file by hand.')}
   try{if(await putLang(b,lfile(c)))useLang(c)}catch(e){toast(typeof e=='string'?e:NET);LF=null;if(view=='lang')render()}
 }
-async function rmLang(f){try{const r=await api('/edit',{method:'DELETE',body:new URLSearchParams({path:'/'+f})});if(!r.ok)throw r;toast('Removed');if(f=='lang-'+myLang()+'.json.gz')localStorage.removeItem('lamp.lang');LF=null;render()}catch(e){toast('Couldn’t remove it.')}}
+async function rmLang(f){try{const r=await api('/edit',{method:'DELETE',body:new URLSearchParams({path:'/'+f})},SELF);if(!r.ok)throw r;toast('Removed');if(f=='lang-'+myLang()+'.json.gz')localStorage.removeItem('lamp.lang');LF=null;render()}catch(e){toast('Couldn’t remove it.')}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-lang]');if(b)pickLang(b.dataset.lang)});
 
 /* ---------- updates (see VER above) ---------- */
 const autoUpd=()=>st('autoupd')!==false;
-let UPD=st('update')||{},PLAN=[],last=0;   // UPD: {checked, src, latest: version.json or null}
+let UPD=st('update')||{},last=0;   // UPD: {checked, src, latest: version.json or null}
+/* One update installs on every lamp in the list that has these pages. TV: the version on the chosen lamp when it isn't
+   the one that serves this page ('' = unknown or not installed); PLANS: lamp -> files; UPOK: lamps already done */
+let TV='';const PLANS={},UPOK=new Set();
+async function appVer(h){try{const r=await L('/setup.htm',0,h);if(!r.ok)return '';return ((await r.text()).slice(0,3000).match(/name="version" content="([0-9a-f]+)"/)||[])[1]||''}catch(e){return ''}}
 const UP={s:'',m:'',f:[]};                  // s: '' | chk | run | ok | err
-const newer=()=>{const x=UPD.src==SRC&&UPD.latest;return !!x&&x.v!=VER&&(VDEV||x.date>=VDATE)};
+const newer=()=>{const x=UPD.src==SRC&&UPD.latest;return !!x&&(x.v!=VER||!!TV&&x.v!=TV)&&(VDEV||x.date>=VDATE)};
 const vt=x=>x.v+' · '+x.date;
 const banner=()=>`<div class="nb" id="nb"><span class="tx"><b>Update available</b><span class="h">A new version of the remote and these settings.</span></span>${bt('Update',()=>{location.hash='care';UP.fo=1;update()},'primary')}</div>`;
 function upHtml(){
@@ -608,7 +743,7 @@ function upHtml(){
   return `<div class="f"><div class="fr"><span class="tx"><span class="t">Remote and settings</span><span class="h">Version ${VDEV?'dev':vt({v:VER,date:VDATE})}</span></span>${
     UP.s=='run'||UP.s=='ok'?'':UP.s=='chk'?'<button class="btn" disabled>Checking…</button>':UP.s=='err'?bt('Try again',update,'primary'):n?bt('Update',()=>Date.now()-(UP.ct||0)>800&&update(),'primary'):bt('Check for updates',()=>check())}</div>`+
     (m?`<span class="h" role="status" style="margin-top:8px">${m}${UP.s=='err'&&UP.k?' <span>Don’t close this page: tap Try again.</span>':''}</span>`:'')+
-    (UP.f.length?`<div class="ul">${UP.f.map(([f,t])=>`<div class="fr"><span>${f}</span><span class="val${t=='Done'?' ok':''}">${t=='Done'?svg('ok'):''}${t}</span></div>`).join('')}</div>`:'')+'</div>';
+    (UP.f.length?`<div class="ul">${UP.f.map(([f,t,h])=>`<div class="fr"><span>${h?`<span lang="zxx">${esc(h)}</span> · `:''}${f}</span><span class="val${t=='Done'?' ok':''}">${t=='Done'?svg('ok'):''}${t}</span></div>`).join('')}</div>`:'')+'</div>';
 }
 function ub(){const e=$('#upd');if(!e)return;e.innerHTML=upHtml();if(UP.fo){const b=e.querySelector('button:not(:disabled)');if(b)b.focus()}}
 async function getVer(){const r=await fetch(SRC+'version.json',{cache:'no-store'});if(r.status==404)return null;if(!r.ok)throw r;const j=await r.json();if(!j||!j.v)throw j;return j}
@@ -622,53 +757,79 @@ async function check(quiet){
   if(newer()&&!view&&C&&!$('#nb'))$('#main h1').insertAdjacentHTML('afterend',banner());
 }
 /* the lamp gets one request at a time, a second apart, like tools/upload.py */
-async function L(p,o){await new Promise(r=>setTimeout(r,DEMO?0:Math.max(0,last+1000-Date.now())));try{return await api(p,o)}finally{last=Date.now()}}
-const blk=n=>Math.ceil(n/4096)*4,rm=n=>L('/edit',{method:'DELETE',body:new URLSearchParams({path:'/'+n})});
+async function L(p,o,h){await new Promise(r=>setTimeout(r,DEMO?0:Math.max(0,last+1000-Date.now())));try{return await api(p,o,h)}finally{last=Date.now()}}
+const blk=n=>Math.ceil(n/4096)*4,rm=(n,h)=>L('/edit',{method:'DELETE',body:new URLSearchParams({path:'/'+n})},h);
 const NET='Couldn’t reach the lamp. Check that it’s on, then try again.';
 async function update(){
   if(UP.s=='run')return;
   UP.s='run';UP.f=[];UP.k=0;UP.fo=1;UP.m='Downloading the new version…';ub();
+  let who='';   // the lamp in work, named only when there are several
   try{
-    let V,fs,on={};
-    try{V=await getVer()}catch(e){throw 'Couldn’t download the update. Check the phone’s internet, then try again.'}
+    let V;try{V=await getVer()}catch(e){throw 'Couldn’t download the update. Check the phone’s internet, then try again.'}
     if(!V)throw 'No update information yet. Check again later.';
-    try{fs=(await (await L('/json/info')).json()).fs;for(const f of await (await L('/edit?list=/')).json())on[f.name.replace(/^\//,'')]=f.size}catch(e){throw NET}
-    /* what to install: the pages and icon, index.htm and languages if the lamp has them. A file deleted
-       by a failed attempt stays in PLAN, so Try again still puts it back. */
-    for(const n of['setup.htm','app.htm','icon.png'].concat(Object.keys(on).filter(n=>n=='index.htm'||/^lang-[a-z]{2}\.json\.gz$/.test(n))))if(!PLAN.includes(n))PLAN.push(n);
-    const B={};
-    for(const n of PLAN){const lang=/^lang-/.test(n);let r;
-      try{r=await fetch((lang?LANG_URL:SRC)+n,{cache:'no-store'})}catch(e){throw 'Couldn’t download the update. Check the phone’s internet, then try again.'}
-      if(lang&&r.status==404)continue;   // a language you installed from your own file: left alone
-      const b=new Uint8Array(r.ok?await r.arrayBuffer():0),w=V.files&&V.files[n];
-      /* GitHub can serve a mix of old and new files for a few minutes after a change */
-      if(!r.ok||!b.length||w!=null&&b.length!=w||/^(app|setup)/.test(n)&&!new TextDecoder().decode(b.subarray(0,2000)).includes('content="'+V.v+'"'))throw 'The download didn’t finish. Try again in a few minutes.';
-      B[n]=b}
-    const drop=['app.htm.gz','setup.htm.gz'].filter(n=>on[n]!=null);
-    let need=0;for(const n in B)need+=blk(B[n].length)-(on[n]!=null?blk(on[n]):0);for(const n of drop)need-=blk(on[n]);
-    if(fs&&fs.t&&need>fs.t-fs.u)throw 'Not enough space on the lamp. Remove a language you don’t use, then try again.';
-    UP.k=1;   // from here on the lamp changes: a failure asks to keep this page and retry
-    for(const n of drop){await rm(n);delete on[n]}   // first: the lamp could serve an old .gz instead of the new file
-    UP.f=Object.keys(B).map(n=>[n,'Waiting']);UP.m='Updating… keep this page open.';ub();
-    let bad=0;
-    for(const row of UP.f){const n=row[0],b=B[n];let ok=0;
-      for(let i=0;i<3&&!ok;i++){row[1]=i?'Retrying…':'Uploading…';ub();
-        try{
-          /* little free space: LittleFS may need room for the new copy before it frees the old one,
-             so remove the old copy first (this page stays loaded, so a retry still has every file) */
-          if(on[n]!=null){const f=(await (await L('/json/info')).json()).fs;if(f&&f.t&&f.t-f.u<blk(b.length)+4&&(await rm(n)).ok)delete on[n]}
-          const fd=new FormData();fd.append('data',new Blob([b]),'/'+n);on[n]=0;
-          if((await L('/upload',{method:'POST',body:fd})).ok){const x=new Uint8Array(await (await L('/'+n)).arrayBuffer());ok=x.length==b.length&&x.every((v,j)=>v==b[j])}
-        }catch(e){}}
-      row[1]=ok?'Done':'Failed';ub();
-      /* a broken setup.htm opens as an empty page; stop before app.htm so the remote keeps working */
-      if(!ok){bad=1;if(n=='setup.htm'){try{await rm(n)}catch(e){}break}}
+    /* this page's own lamp first, then the others that have the app in another version. A lamp that's off is left for later. */
+    const hosts=DEMO?[SELF]:[SELF].concat(Lamps.list.map(x=>x.h).filter(h=>h!=SELF)),many=Lamps.list.length>1,B={};
+    for(const h of hosts){
+      if(UPOK.has(h))continue;
+      if(h!=SELF&&!PLANS[h]){const v=await appVer(h);if(!v||v==V.v)continue}
+      const x=many&&Lamps.list.find(x=>x.h==h);who=x?Lamps.label(x):'';
+      await install(h,V,B,who);UPOK.add(h);who='';
     }
-    if(bad)throw 'Some files didn’t upload.';
-    saveUpd(V);PLAN=[];UP.s='ok';UP.m='Updated. Reloading…';ub();setTimeout(()=>location.reload(),1500);
-  }catch(e){UP.s='err';UP.m=typeof e=='string'?e:NET;ub()}
+    saveUpd(V);UPOK.clear();UP.s='ok';UP.m='Updated. Reloading…';ub();setTimeout(()=>location.reload(),1500);
+  }catch(e){UP.s='err';UP.m=(who?`<b lang="zxx">${esc(who)}</b> · `:'')+`<span>${typeof e=='string'?e:NET}</span>`;ub()}
+}
+/* put version V on lamp h. B: files downloaded so far, shared between the lamps */
+async function install(h,V,B,who){
+  let fs,on={};const PLAN=PLANS[h]=PLANS[h]||[];UP.k=0;
+  try{fs=(await (await L('/json/info',0,h)).json()).fs;for(const f of await (await L('/edit?list=/',0,h)).json())on[f.name.replace(/^\//,'')]=f.size}catch(e){throw NET}
+  /* what to install: the pages and icon, index.htm and languages if the lamp has them. A file deleted
+     by a failed attempt stays in PLAN, so Try again still puts it back. */
+  for(const n of['setup.htm','app.htm','icon.png'].concat(Object.keys(on).filter(n=>n=='index.htm'||/^lang-[a-z]{2}\.json\.gz$/.test(n))))if(!PLAN.includes(n))PLAN.push(n);
+  for(const n of PLAN){if(B[n])continue;const lang=/^lang-/.test(n);let r;
+    try{r=await fetch((lang?LANG_URL:SRC)+n,{cache:'no-store'})}catch(e){throw 'Couldn’t download the update. Check the phone’s internet, then try again.'}
+    if(lang&&r.status==404)continue;   // a language you installed from your own file: left alone
+    const b=new Uint8Array(r.ok?await r.arrayBuffer():0),w=V.files&&V.files[n];
+    /* GitHub can serve a mix of old and new files for a few minutes after a change */
+    if(!r.ok||!b.length||w!=null&&b.length!=w||/^(app|setup)/.test(n)&&!new TextDecoder().decode(b.subarray(0,2000)).includes('content="'+V.v+'"'))throw 'The download didn’t finish. Try again in a few minutes.';
+    B[n]=b}
+  const mine=PLAN.filter(n=>B[n]),drop=['app.htm.gz','setup.htm.gz'].filter(n=>on[n]!=null);
+  let need=0;for(const n of mine)need+=blk(B[n].length)-(on[n]!=null?blk(on[n]):0);for(const n of drop)need-=blk(on[n]);
+  if(fs&&fs.t&&need>fs.t-fs.u)throw 'Not enough space on the lamp. Remove a language you don’t use, then try again.';
+  UP.k=1;   // from here on the lamp changes: a failure asks to keep this page and retry
+  for(const n of drop){await rm(n,h);delete on[n]}   // first: the lamp could serve an old .gz instead of the new file
+  const rows=mine.map(n=>[n,'Waiting',who]);UP.f=UP.f.concat(rows);UP.m='Updating… keep this page open.';ub();
+  let bad=0;
+  for(const row of rows){const n=row[0],b=B[n];let ok=0;
+    for(let i=0;i<3&&!ok;i++){row[1]=i?'Retrying…':'Uploading…';ub();
+      try{
+        /* little free space: LittleFS may need room for the new copy before it frees the old one,
+           so remove the old copy first (this page stays loaded, so a retry still has every file) */
+        if(on[n]!=null){const f=(await (await L('/json/info',0,h)).json()).fs;if(f&&f.t&&f.t-f.u<blk(b.length)+4&&(await rm(n,h)).ok)delete on[n]}
+        const fd=new FormData();fd.append('data',new Blob([b]),'/'+n);on[n]=0;
+        if((await L('/upload',{method:'POST',body:fd},h)).ok){const x=new Uint8Array(await (await L('/'+n,0,h)).arrayBuffer());ok=x.length==b.length&&x.every((v,j)=>v==b[j])}
+      }catch(e){}}
+    row[1]=ok?'Done':'Failed';ub();
+    /* a broken setup.htm opens as an empty page; stop before app.htm so the remote keeps working */
+    if(!ok){bad=1;if(n=='setup.htm'){try{await rm(n,h)}catch(e){}break}}
+  }
+  if(bad)throw 'Some files didn’t upload.';
 }
 addEventListener('beforeunload',e=>{if(UP.s=='run')e.preventDefault()});
+
+/* ---------- the list of lamps ---------- */
+function lampsView(){
+  const one=(x,b,s)=>`<div class="f"><div class="fr"><span class="tx"><span class="t" lang="zxx">${esc(Lamps.label(x))}</span><span class="h"><span lang="zxx">${esc(x.h)}</span>${s?' · <span>'+s+'</span>':''}</span></span>${b}</div></div>`;
+  return `<h1>Lamps</h1><p class="lead">Lamps on your Wi‑Fi appear here on their own. Switch between them with the button at the top of the remote and settings.</p>
+  <div class="list" style="margin-top:18px">${Lamps.list.map(x=>one(x,x.h==SELF?'':bt('Remove',()=>{Lamps.remove(x.h);render()}),x.h==SELF?'the app opens from this one':'')).join('')}</div>
+  ${Lamps.hidden.length?`<div class="sub">Removed</div><div class="list">${Lamps.hidden.map(x=>one(x,bt('Add back',()=>addLamp(x.h)))).join('')}</div>`:''}
+  <div class="sub">Add by address</div><span class="h">If a lamp doesn’t appear within a minute, type its address. You’ll find it on your router.</span>
+  <div class="list"><div class="f"><div class="suf"><input class="inp" id="la" style="margin:0" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="192.168.1.50" aria-label="Lamp address">${bt('Add',()=>addLamp($('#la').value),'primary')}</div></div></div>`}
+async function addLamp(h){if(!String(h).trim())return;toast('Looking for the lamp…');
+  try{await Lamps.add(h);toast('Lamp added');if(view=='lamps')render()}
+  catch(e){toast(e=='addr'?'Type an address like 192.168.1.50.':'No WLED lamp answers at that address. Check that it’s on.')}}
+document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.id=='la'){e.preventDefault();addLamp(e.target.value)}});
+let lampLook=0;
+async function lookLamps(){if(DEMO||UP.s=='run'||Date.now()-lampLook<5000)return;lampLook=Date.now();const n=await Lamps.find();if(n.length){toast('Found another lamp: '+n.join(', '));if(view=='lamps'&&!($('#la')&&$('#la').value))render()}}
 
 function home(){
   const fix=C.ap.behav==0||C.ap.behav==3?`<div class="alert"><b>Your lamp can get locked out</b><p>If your Wi‑Fi password changes, you won’t be able to reach the lamp. Tap Fix it to create a backup access point.</p>${bt('Fix it',fixAP,'primary')}</div>`:
@@ -708,10 +869,11 @@ function render(){
   if(!C){m.innerHTML=`<h1>Settings</h1><div class="list" style="margin-top:22px">${'<div class="sk"></div>'.repeat(5)}</div>`;return}
   const inSec=V[view];if(ADV.includes(view))advOpen=true;
   $('#backT').textContent=inSec||view=='joined'?'Settings':'Lamp';
-  $('#back').href=inSec||view=='joined'?'#home':('app.htm'+(QHOST?'?host='+encodeURIComponent(HOST):''));
-  m.innerHTML=`<div class="view">${view=='recovery'?recovery():view=='joined'?joined():view=='lang'?language():view=='power'?power():view=='alarm'?alarms():inSec?section(view):'<h1>Settings</h1>'+home()}</div>`;
+  $('#back').href=inSec||view=='joined'?'#home':('app.htm'+(QHOST?'?host='+encodeURIComponent(QHOST):''));
+  m.innerHTML=`<div class="view">${view=='recovery'?recovery():view=='joined'?joined():view=='lang'?language():view=='power'?power():view=='alarm'?alarms():view=='lamps'?lampsView():inSec?section(view):'<h1>Settings</h1>'+home()}</div>`;
   document.title=(window.T||String)(inSec?V[view].t:'Lamp settings');
   m.querySelectorAll('.range').forEach(enh);
+  if(view=='lamps')lookLamps();
   bar();
 }
 
@@ -755,7 +917,7 @@ async function save(auto,quiet){
     for(const [p,v] of sent){const same=JSON.stringify(get(D,p))===v;
       if(/psk$/.test(p)){if(same){put(D,p.replace(/psk$/,'pskl'),(get(D,p)||'').length);put(D,p,undefined);changed.delete(p)}continue}
       put(C,p,v===undefined?undefined:JSON.parse(v));if(same)changed.delete(p)}
-    ok=1;conn(1,DEMO?'Demo':'Connected');if(!quiet||rb)toast(rb?'Saved. The lamp is restarting…':'Saved');
+    ok=1;conn(1,DEMO?'Demo':'Connected');noteMe();if(!quiet||rb)toast(rb?'Saved. The lamp is restarting…':'Saved');
   }catch(e){if(!DEMO)conn(0,'Offline');if(!quiet)toast('Couldn’t save. Is the lamp still on your Wi‑Fi?')}
   held.forEach(p=>changed.add(p));
   if(!auto){b.disabled=false;b.textContent='Connect';if(ok)render()}
@@ -764,7 +926,7 @@ async function save(auto,quiet){
 function undo(){D=clone(C);changed.clear();BH=null;BHD.clear();bhOpen=-1;render()}
 async function fixAP(){try{const r=await post('/json/cfg',{ap:{behav:1}});if(!r.ok)throw r;C.ap.behav=D.ap.behav=1;toast('Done. The lamp now opens its access point whenever Wi‑Fi is lost.');render()}catch(e){toast('Couldn’t reach the lamp.')}}
 async function restart(){try{await post('/json/state',{rb:true});toast('Restarting… back in about 10 seconds.')}catch(e){toast('Couldn’t reach the lamp.')}}
-async function upload(file,name,url,field){const fd=new FormData();fd.append(field,file,name);const r=await api(url,{method:'POST',body:fd});if(!r.ok)throw r}
+async function upload(file,name,url,field,h){const fd=new FormData();fd.append(field,file,name);const r=await api(url,{method:'POST',body:fd},h);if(!r.ok)throw r}
 /* a settings backup has nw and hw; a scenes backup is {"0":{},"1":{…},…}. Anything else (some other JSON) is refused:
    it used to be written over the scenes. WLED 0.14 restarts by itself after cfg.json, so the restart request may get no answer. */
 async function restore(f){let cfg;
@@ -813,22 +975,32 @@ function enh(el){let s=null;const at=x=>{const r=el.getBoundingClientRect(),k=Ma
   ['pointerup','pointercancel'].forEach(n=>el.addEventListener(n,()=>s=null))}
 
 let tt;function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('show'),3200)}
-function conn(ok,t){const c=$('#conn');c.className='pill conn '+(ok?'ok':'bad');c.title=t;$('#connT').textContent=t}
+function conn(ok,t){const c=$('#conn');c.className='pill conn '+(ok?'ok':'bad');c.title=t;$('#connT').textContent=t;Lamps.conn(ok?'ok':'bad')}
 
 let loaded;const LOADED=new Promise(r=>loaded=r);   // the lamp has answered everything load() asks (Siri's Effect waits for it)
+const noteMe=()=>{if(!DEMO&&C&&I)Lamps.note({h:HOST,n:C.id.name,m:I.mac})};
+let ready;const READY=new Promise(r=>ready=r);   // load() is through, or the lamp didn't answer: the lamps menu may ask it now
+const pending=()=>[...changed].some(p=>!p.startsWith('nw.'))||BHD.size;
+/* switching lamps opens this page again for the other one; what isn't saved yet is saved first */
+Lamps.mount({io:(h,p,o)=>h==HOST&&READY.then(async()=>{const r=await api(p,o);if(!r.ok)throw r;return r.json()}),
+  busy:()=>UP.s=='run'&&(toast('Updating… keep this page open.'),1),
+  before:async()=>{for(let i=0;i<40&&saving;i++)await new Promise(r=>setTimeout(r,150));if(pending())await save(1,1)},
+  pick:()=>{localStorage.removeItem('lamp.accent');location.reload()}});   // the accent was the other lamp's colour
 async function load(){
   render();
   /* one request at a time: an ESP8266 lamp can stall or restart when several arrive together */
-  try{I=await getJ('/json/info');C=await getJ('/json/cfg');D=clone(C);conn(1,DEMO?'Demo':'Connected');
+  try{I=await getJ('/json/info');C=await getJ('/json/cfg');D=clone(C);conn(1,DEMO?'Demo':'Connected');noteMe();
     render();
     try{const s=await getJ('/json/state'),c=s.seg&&s.seg[0]&&s.seg[0].col[0];if(c&&s.on&&!ACC)document.documentElement.style.setProperty('--lamp',c.slice(0,3).join(','))}catch(e){}
     try{const p=await getJ('/presets.json');PJ=p;PJL=1;if(!BHD.size)BH=null;PS=Object.keys(p).filter(k=>+k&&p[k].n).map(k=>[+k,p[k].n]);if(view&&V[view])render()}catch(e){}
-    loaded();
+    loaded();ready();
+    if(HOST!=SELF&&!DEMO&&!VDEV){TV=await appVer(HOST);if(newer()&&!view&&!$('#nb'))render();else ub()}
+    setTimeout(lookLamps,3000);
     const ed=(DEVPAGE||DEMO)&&qs.get('edit');if(ed){   /* a test hook; never on a page served by the lamp, so a link can't change settings */
       const [p,v]=ed.split(':');set(p,isNaN(v)?v:+v);render()}
     /* once a day, after the lamp has answered: never competes with loading it */
     if(!DEMO&&!VDEV&&autoUpd()&&(UPD.src!=SRC||Date.now()-(UPD.checked||0)>864e5))setTimeout(()=>check(1),5000);
-  }catch(e){conn(0,'Offline');$('#main').innerHTML=`<h1>Settings</h1><div class="alert" style="margin-top:22px"><b>Can’t reach the lamp</b><p>Check that it’s plugged in and that your phone is on the same Wi‑Fi, not mobile data or a guest network.</p>${bt('Try again',load,'primary')}</div>`}
+  }catch(e){ready();conn(0,'Offline');$('#main').innerHTML=`<h1>Settings</h1><div class="alert" style="margin-top:22px"><b>Can’t reach the lamp</b><p>Check that it’s plugged in and that your phone is on the same Wi‑Fi, not mobile data or a guest network.</p>${bt('Try again',load,'primary')}</div>`}
 }
 addEventListener('hashchange',()=>{K.a=255;render();scrollTo(0,0)});
 load();
