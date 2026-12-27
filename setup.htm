@@ -287,22 +287,20 @@ const CSS=`.top{position:relative;z-index:20}
 .lamp-sw{position:relative;flex:none;width:50px;height:30px;border:0;border-radius:15px;background:#3b3547;padding:0;transition:background .2s}
 .lamp-sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:9px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
 .lamp-sw[aria-checked=true]{background:rgb(var(--lamp))}.lamp-sw[aria-checked=true]::after{transform:translateX(20px)}
-.lamp-sync{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;margin-bottom:6px;border:0;border-radius:16px;background:none;text-align:left;color:var(--text)}
+.lamp-sync{min-height:63px;display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;margin-bottom:6px;border:0;border-radius:16px;background:none;text-align:left;color:var(--text)}
 .lamp-sync>svg{flex:none;width:30px;height:30px;padding:5px;color:var(--muted)}
-.lamp-sync .tx{flex:1;min-width:0}.lamp-sync b{display:block;font-size:16px;font-weight:600}.lamp-sync small{display:block;margin-top:1px;font-size:13px;color:var(--muted)}
+.lamp-sync b{flex:1;min-width:0;font-size:16px;font-weight:600}
 .lamp-sync .ck{flex:none;display:grid;place-items:center;width:26px;height:26px;margin-right:12px;border-radius:9px;box-shadow:0 0 0 2px #5a5368 inset;transition:background .15s}
 .lamp-sync .ck svg{width:18px;height:18px;color:#1a1520;opacity:0}
 .lamp-sync[aria-checked=true] .ck{background:rgb(var(--lamp));box-shadow:none}.lamp-sync[aria-checked=true] .ck svg{opacity:1}
-.lamp-sync+.lamp-row{position:relative;margin-top:13px}.lamp-sync+.lamp-row::before{content:"";position:absolute;left:12px;right:12px;top:-7px;height:1px;background:var(--line)}
-.lamp-more{display:block;padding:12px;margin-top:2px;text-align:center;font-size:14px;font-weight:600;color:var(--muted);text-decoration:none}`;
+.lamp-sync+.lamp-row{position:relative;margin-top:13px}.lamp-sync+.lamp-row::before{content:"";position:absolute;left:12px;right:12px;top:-7px;height:1px;background:var(--line)}`;
 const glow=s=>!s||!s.on?'':s.fx?'background:conic-gradient(#ff9a5a,#ffd060,#7ade9c,#64a6ff,#a88aff,#ff80ac,#ff9a5a)':s.c.length==3?`background:rgb(${s.c.map(v=>+v||0)});box-shadow:0 0 12px rgba(${s.c.map(v=>+v||0)},.45)`:'';
 function draw(){
   if(!pill)return;
   document.documentElement.classList.toggle('multi',L.length>1);
   const c=L.find(x=>x.h==host);pill.querySelector('.nm').textContent=c?c.n||'Lamp':'';pill.querySelector('.sx').textContent=c?tail(c):'';
   if(pop.hidden)return;
-  const h=(L.length>1?`<button class="lamp-sync" role="checkbox" aria-checked="${synced()}" data-sync><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span class="tx"><b>Sync lamps</b><small>The same light on all of them</small></span><span class="ck" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></button>`:'')+L.map(x=>{const s=ST[x.h],i=esc(x.h);return `<div class="lamp-row${x.h==host?' cur':''}"><button data-lamp="${i}" aria-current="${x.h==host}"><i style="${glow(s)}"></i><span class="tx"><b lang="zxx">${esc(label(x))}</b><small>${s==null?'Connecting…':!s?'No connection':s.on?'On · '+Math.max(1,Math.round(s.bri/2.55))+'%':'Off'}</small></span></button>${s?`<button class="lamp-sw" role="switch" aria-label="Power" aria-checked="${s.on}" data-lsw="${i}"></button>`:''}</div>`}).join('')+
-    `<a class="lamp-more" data-nav href="setup.htm${dev&&q.get('host')?'?host='+encodeURIComponent(self):''}#lamps">Add or remove lamps</a>`;
+  const h=(L.length>1?`<button class="lamp-sync" role="checkbox" aria-checked="${synced()}" data-sync><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><b>Sync lamps</b><span class="ck" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></button>`:'')+L.map(x=>{const s=ST[x.h],i=esc(x.h);return `<div class="lamp-row${x.h==host?' cur':''}"><button data-lamp="${i}" aria-current="${x.h==host}"><i style="${glow(s)}"></i><span class="tx"><b lang="zxx">${esc(label(x))}</b><small>${s==null?'Connecting…':!s?'No connection':s.on?'On · '+Math.max(1,Math.round(s.bri/2.55))+'%':'Off'}</small></span></button>${s?`<button class="lamp-sw" role="switch" aria-label="Power" aria-checked="${s.on}" data-lsw="${i}"></button>`:''}</div>`}).join('');
   if(h==shown)return;shown=h;
   const f=document.activeElement,k=f&&pop.contains(f)&&(f.dataset.lamp?`[data-lamp="${f.dataset.lamp}"]`:f.dataset.lsw?`[data-lsw="${f.dataset.lsw}"]`:f.dataset.sync!=null?'[data-sync]':'');
   pop.innerHTML=h;const e=k&&pop.querySelector(k);if(e)e.focus({preventScroll:true});
@@ -345,7 +343,7 @@ function mount(o){
   pop=document.createElement('div');pop.className='lamp-pop';pop.id='lampPop';pop.hidden=true;document.querySelector('.top').append(pop);
   pill.onclick=()=>open(pop.hidden);
   pop.addEventListener('click',e=>{const a=e.target.closest('[data-lamp]'),s=e.target.closest('[data-lsw]');
-    if(e.target.closest('[data-sync]'))setSync(!synced());else if(s)power(s.dataset.lsw,s.getAttribute('aria-checked')!='true');else if(a)choose(a.dataset.lamp);else if(e.target.closest('a'))setTimeout(()=>open(false),0)});
+    if(e.target.closest('[data-sync]'))setSync(!synced());else if(s)power(s.dataset.lsw,s.getAttribute('aria-checked')!='true');else if(a)choose(a.dataset.lamp)});
   /* capture: other menus stop their clicks from bubbling */
   document.addEventListener('click',e=>{if(!pop.hidden&&!pop.contains(e.target)&&!pill.contains(e.target))open(false)},true);
   document.addEventListener('keydown',e=>{if(e.key=='Escape'&&!pop.hidden){open(false);pill.focus()}});

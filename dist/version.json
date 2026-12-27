@@ -1,12 +1,12 @@
 {
- "v": "9ba173a0",
+ "v": "c0f27ce4",
  "date": "2026-12-27",
  "files": {
-  "app.htm": 30116,
+  "app.htm": 29973,
   "icon.png": 4831,
   "index.htm": 191,
-  "setup.htm": 43785,
-  "lang-ru.json.gz": 13576,
-  "lang-uk.json.gz": 13587
+  "setup.htm": 43608,
+  "lang-ru.json.gz": 13529,
+  "lang-uk.json.gz": 13536
  }
 }
