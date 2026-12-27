@@ -47,12 +47,13 @@ body::after{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-
 /* top bar */
 .blank .orb-hint{visibility:hidden}  /* a lamp that hasn't answered yet: nothing to promise */
 .top{position:relative;z-index:20}
-/* Wi-Fi status left, the pills centred between, a settings gear right */
-.bar{display:flex;align-items:center;gap:8px}
-.pills{flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px}
+/* one row of pills from the left edge: connection or lamp, Settings, sleep timer, alarm. It scrolls sideways, past the edge of the screen */
+.pills{--l:#000;--r:#000;margin:0 -18px;overflow-x:auto;scrollbar-width:none;padding:2px 18px;-webkit-mask-image:linear-gradient(90deg,var(--l),#000 36px,#000 calc(100% - 44px),var(--r));mask-image:linear-gradient(90deg,var(--l),#000 36px,#000 calc(100% - 44px),var(--r))}
+/* the row fades out where there's more of it */
+.pills.ml{--l:transparent}.pills.mr{--r:transparent}
 /* the scroller clips anything past its 2px padding: keep the pills' focus ring tight */
 .pills :focus-visible{outline-offset:0}
-.pills-in{display:flex;gap:8px;width:max-content;margin:0 auto}
+.pills-in{position:relative;display:flex;gap:6px;width:max-content}
 .pills::-webkit-scrollbar{display:none}
 .pill{flex:none;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 13px 0 11px;border:0;border-radius:16px;font-size:13.5px;font-weight:600;color:var(--muted);background:var(--panel);box-shadow:0 0 0 1px var(--line) inset;white-space:nowrap}
 button.pill,a.pill{color:var(--text)}
@@ -62,8 +63,7 @@ a.pill{text-decoration:none}
 .pill.on{color:rgb(var(--lamp));color:color-mix(in srgb, rgb(var(--lamp)) 55%, #fff);box-shadow:0 0 0 1.5px rgba(var(--lamp),.6) inset;font-variant-numeric:tabular-nums}
 .pill svg{color:rgb(var(--lamp));flex:none}
 /* a newer version of these pages is on GitHub: a tiny dot on Settings (Settings → Maintenance installs it) */
-#setPill{position:relative;width:32px;padding:0;justify-content:center}
-#setPill svg{color:var(--muted)}
+#setPill{position:relative}
 #setPill.upd::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:rgb(var(--lamp));box-shadow:0 0 0 2px var(--panel),0 0 6px rgba(var(--lamp),.7)}
 .pop{position:absolute;left:0;right:0;top:44px;background:#252130;border-radius:20px;padding:14px;box-shadow:0 0 0 1px var(--line) inset,0 20px 40px rgba(0,0,0,.55)}
 .pop .opts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:12px}
@@ -253,17 +253,16 @@ body.is-off .seg button.mode .md{opacity:.35;box-shadow:none}
 <body>
 <div class="app">
   <header class="top">
-    <div class="bar">
-      <div class="pill conn" id="conn" role="status" title="Connecting…"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.8 16a4.8 4.8 0 0 1 6.4 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor" stroke="none"/><path class="x" d="M4 3l16 18"/></svg><span class="vh" id="connText">Connecting…</span></div>
     <div class="pills">
       <div class="pills-in">
+        <div class="pill conn" id="conn" role="status" title="Connecting…"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.8 16a4.8 4.8 0 0 1 6.4 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor" stroke="none"/><path class="x" d="M4 3l16 18"/></svg><span class="vh" id="connText">Connecting…</span></div>
+        <a class="pill" id="setPill" data-nav href="setup.htm" aria-label="Settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span>Settings</span></a>
         <button class="pill" id="nlPill" aria-haspopup="true" aria-expanded="false" aria-controls="nlPop">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
           <span id="nlText">Sleep timer</span>
         </button>
+        <a class="pill" id="alarmPill" data-nav href="setup.htm#alarm"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6a7 7 0 1 0 0 14 7 7 0 1 0 0-14M12 9.5V13l2.2 1.6M3.5 6.5 6.8 3.6M20.5 6.5l-3.3-2.9M7 19.5l-1.5 1.5M17 19.5l1.5 1.5"/></svg><span>Alarm</span></a>
       </div>
-    </div>
-      <a class="pill" id="setPill" data-nav href="setup.htm" aria-label="Settings" title="Settings"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></a>
     </div>
     <div class="pop" id="nlPop" hidden>
       <div class="row" style="margin:0"><span class="label">Fade off in</span><button class="link" id="nlCancel" hidden>Cancel timer</button></div>
@@ -400,7 +399,7 @@ async function ask(h,p,o){
   try{const r=await fetch('http://'+h+p,Object.assign({cache:'no-store',signal:ac.signal},o));if(!r.ok)throw r.status;return await r.json()}finally{clearTimeout(t)}
 }
 async function probe(h){const j=await ask(h,'/json/si'),s=j.state,i=j.info;if(!i||!i.ver||!s)throw 0;const g=s.seg&&s.seg[0]||{};
-  return {n:i.name,m:i.mac,on:!!s.on,bri:s.bri,fx:g.fx,c:(g.col&&g.col[0]||[]).slice(0,3)}}
+  return {n:i.name,m:i.mac,on:!!s.on,bri:s.bri,fx:g.fx,c:(g.col&&g.col[0]||[]).slice(0,3),sy:!!(s.udpn&&s.udpn.send)}}
 /* ask self for its neighbours and add the new ones; gives the labels of the added lamps */
 async function find(){
   if(!on||busy)return[];busy=1;const add=[];
@@ -443,6 +442,13 @@ const CSS=`.top{position:relative;z-index:20}
 .lamp-sw{position:relative;flex:none;width:50px;height:30px;border:0;border-radius:15px;background:#3b3547;padding:0;transition:background .2s}
 .lamp-sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:9px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
 .lamp-sw[aria-checked=true]{background:rgb(var(--lamp))}.lamp-sw[aria-checked=true]::after{transform:translateX(20px)}
+.lamp-sync{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;margin-bottom:6px;border:0;border-radius:16px;background:none;text-align:left;color:var(--text)}
+.lamp-sync>svg{flex:none;width:30px;height:30px;padding:5px;color:var(--muted)}
+.lamp-sync .tx{flex:1;min-width:0}.lamp-sync b{display:block;font-size:16px;font-weight:600}.lamp-sync small{display:block;margin-top:1px;font-size:13px;color:var(--muted)}
+.lamp-sync .ck{flex:none;display:grid;place-items:center;width:26px;height:26px;margin-right:12px;border-radius:9px;box-shadow:0 0 0 2px #5a5368 inset;transition:background .15s}
+.lamp-sync .ck svg{width:18px;height:18px;color:#1a1520;opacity:0}
+.lamp-sync[aria-checked=true] .ck{background:rgb(var(--lamp));box-shadow:none}.lamp-sync[aria-checked=true] .ck svg{opacity:1}
+.lamp-sync+.lamp-row{position:relative;margin-top:13px}.lamp-sync+.lamp-row::before{content:"";position:absolute;left:12px;right:12px;top:-7px;height:1px;background:var(--line)}
 .lamp-more{display:block;padding:12px;margin-top:2px;text-align:center;font-size:14px;font-weight:600;color:var(--muted);text-decoration:none}`;
 const glow=s=>!s||!s.on?'':s.fx?'background:conic-gradient(#ff9a5a,#ffd060,#7ade9c,#64a6ff,#a88aff,#ff80ac,#ff9a5a)':s.c.length==3?`background:rgb(${s.c.map(v=>+v||0)});box-shadow:0 0 12px rgba(${s.c.map(v=>+v||0)},.45)`:'';
 function draw(){
@@ -450,21 +456,40 @@ function draw(){
   document.documentElement.classList.toggle('multi',L.length>1);
   const c=L.find(x=>x.h==host);pill.querySelector('.nm').textContent=c?c.n||'Lamp':'';pill.querySelector('.sx').textContent=c?tail(c):'';
   if(pop.hidden)return;
-  const h=L.map(x=>{const s=ST[x.h],i=esc(x.h);return `<div class="lamp-row${x.h==host?' cur':''}"><button data-lamp="${i}" aria-current="${x.h==host}"><i style="${glow(s)}"></i><span class="tx"><b lang="zxx">${esc(label(x))}</b><small>${s==null?'Connecting…':!s?'No connection':s.on?'On · '+Math.max(1,Math.round(s.bri/2.55))+'%':'Off'}</small></span></button>${s?`<button class="lamp-sw" role="switch" aria-label="Power" aria-checked="${s.on}" data-lsw="${i}"></button>`:''}</div>`}).join('')+
+  const h=(L.length>1?`<button class="lamp-sync" role="checkbox" aria-checked="${synced()}" data-sync><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span class="tx"><b>Sync lamps</b><small>The same light on all of them</small></span><span class="ck" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></button>`:'')+L.map(x=>{const s=ST[x.h],i=esc(x.h);return `<div class="lamp-row${x.h==host?' cur':''}"><button data-lamp="${i}" aria-current="${x.h==host}"><i style="${glow(s)}"></i><span class="tx"><b lang="zxx">${esc(label(x))}</b><small>${s==null?'Connecting…':!s?'No connection':s.on?'On · '+Math.max(1,Math.round(s.bri/2.55))+'%':'Off'}</small></span></button>${s?`<button class="lamp-sw" role="switch" aria-label="Power" aria-checked="${s.on}" data-lsw="${i}"></button>`:''}</div>`}).join('')+
     `<a class="lamp-more" data-nav href="setup.htm${dev&&q.get('host')?'?host='+encodeURIComponent(self):''}#lamps">Add or remove lamps</a>`;
   if(h==shown)return;shown=h;
-  const f=document.activeElement,k=f&&pop.contains(f)&&(f.dataset.lamp?`[data-lamp="${f.dataset.lamp}"]`:f.dataset.lsw?`[data-lsw="${f.dataset.lsw}"]`:'');
+  const f=document.activeElement,k=f&&pop.contains(f)&&(f.dataset.lamp?`[data-lamp="${f.dataset.lamp}"]`:f.dataset.lsw?`[data-lsw="${f.dataset.lsw}"]`:f.dataset.sync!=null?'[data-sync]':'');
   pop.innerHTML=h;const e=k&&pop.querySelector(k);if(e)e.focus({preventScroll:true});
 }
 /* every lamp gets one small request, all lamps side by side */
-function refresh(){L.forEach(({h})=>{const own=h==host&&O.state&&O.state();if(own){ST[h]=own;return}
-  const t0=Date.now();probe(h).then(s=>{if((ST[h]&&ST[h].t||0)<t0){ST[h]=s;note({h,n:s.n,m:s.m});draw()}},()=>{ST[h]=0;draw()})});draw()}
-function open(v){if(v&&O.busy&&O.busy())return;pop.hidden=!v;pill.setAttribute('aria-expanded',v);clearInterval(timer);if(v){shown='';refresh();timer=setInterval(()=>document.hidden||refresh(),4000)}}
+function refresh(){L.forEach(({h})=>{const t0=Date.now();probe(h).then(s=>{if((ST[h]&&ST[h].t||0)<t0){ST[h]=s;note({h,n:s.n,m:s.m});draw()}},()=>{ST[h]=0;draw()})});draw()}
+function open(v){if(v&&O.busy&&O.busy())return;pop.hidden=!v;pill.setAttribute('aria-expanded',v);clearInterval(timer);if(v){shown='';const own=O.state&&O.state(),was=ST[host];if(own)ST[host]=was?Object.assign(own,{sy:was.sy}):own;refresh();timer=setInterval(()=>document.hidden||refresh(),4000)}}
 async function choose(h){open(false);if(h==host)return;if(O.before)await O.before();busy=0;host=h;W('cur',h);draw();O.pick(h)}
-function power(h,v){const s=ST[h];if(!s)return;ST[h]=Object.assign({},s,{on:v,t:Date.now()+1500});draw();
+/* ---------- the same light on every lamp ----------
+   WLED does it itself: a lamp that "sends" tells the others about every change of its light, from the app or its own
+   button (on/off, color, brightness, scene, sleep timer), with no phone needed. Kept in the lamps' settings, so every
+   phone sees the same state. Alarms, saved colors and other settings stay separate. */
+const synced=()=>L.some(x=>ST[x.h]&&ST[x.h].sy),send=(h,p,o)=>ask(h,p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});
+let syncing=0;
+async function setSync(v){
+  if(syncing||!ST[host])return;const say=()=>O.say&&O.say('A lamp didn’t answer. Turn it on and try again.');
+  if(v&&L.some(x=>!ST[x.h]))return say();   // all or nothing: half a sync would only confuse
+  syncing=1;const me=ST[host],live=L.map(x=>x.h).filter(h=>ST[h]),t=Date.now()+15000;let bad=0,light={};
+  for(const h of live)ST[h]=Object.assign({},ST[h],v?{on:me.on,bri:me.bri,fx:me.fx,c:me.c}:{},{sy:v,t});draw();
+  /* the lamp on screen is the one the others follow: they take its light right away, not at the next change */
+  if(v)try{const s=await ask(host,'/json/state'),g=s.seg[0],o={id:0};for(const k of['fx','sx','ix','pal','col','c1','c2','c3','o1','o2','o3'])if(g[k]!=null)o[k]=g[k];light={on:s.on,bri:s.bri,seg:[o]}}catch(e){}
+  for(const h of live)try{
+    await send(h,'/json/state',Object.assign({},h==host?{}:light,{udpn:v?{send:true,recv:true,nn:true}:{send:false,nn:true}}));
+    await send(h,'/json/cfg',{if:{sync:v?{send:{dir:true,btn:true,grp:1},recv:{bri:true,col:true,fx:true,grp:1}}:{send:{dir:false,btn:false}}}});
+  }catch(e){bad++;ST[h]=0}
+  for(const h of live)if(ST[h])ST[h].t=Date.now()+1000;
+  syncing=0;draw();if(bad)say();
+}
+function power(h,v){const s=ST[h];if(!s)return;for(const x of synced()?L:[{h}])if(ST[x.h])ST[x.h]=Object.assign({},ST[x.h],{on:v,t:Date.now()+1500});draw();
   if(h==host&&O.power)return O.power(v);
-  ask(h,'/json/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:v,v:true})}).catch(()=>{ST[h]=0;draw()})}
-/* o: io(h,path,opt) own way to the current lamp; state() its last known light; power(on); before() the switch; pick(h) do it; busy() */
+  send(h,'/json/state',{on:v}).catch(()=>{ST[h]=0;draw()})}
+/* o: io(h,path,opt) own way to the current lamp; state() its last known light; power(on); before() the switch; pick(h) do it; busy(); say(text) a toast */
 function mount(o){
   O=o;if(!on)return;
   const st=document.createElement('style');st.textContent=CSS;document.head.append(st);
@@ -475,7 +500,7 @@ function mount(o){
   pop=document.createElement('div');pop.className='lamp-pop';pop.id='lampPop';pop.hidden=true;document.querySelector('.top').append(pop);
   pill.onclick=()=>open(pop.hidden);
   pop.addEventListener('click',e=>{const a=e.target.closest('[data-lamp]'),s=e.target.closest('[data-lsw]');
-    if(s)power(s.dataset.lsw,s.getAttribute('aria-checked')!='true');else if(a)choose(a.dataset.lamp);else if(e.target.closest('a'))setTimeout(()=>open(false),0)});
+    if(e.target.closest('[data-sync]'))setSync(!synced());else if(s)power(s.dataset.lsw,s.getAttribute('aria-checked')!='true');else if(a)choose(a.dataset.lamp);else if(e.target.closest('a'))setTimeout(()=>open(false),0)});
   /* capture: other menus stop their clicks from bubbling */
   document.addEventListener('click',e=>{if(!pop.hidden&&!pop.contains(e.target)&&!pill.contains(e.target))open(false)},true);
   document.addEventListener('keydown',e=>{if(e.key=='Escape'&&!pop.hidden){open(false);pill.focus()}});
@@ -515,7 +540,7 @@ const DEVPAGE = !/^https?:$/.test(location.protocol) || /^(localhost|127\.0\.0\.
 const QHOST = DEVPAGE ? qs.get('host') : null;
 let HOST = Lamps.host || store.get('host','192.168.1.133'), BASE = 'http://' + HOST;
 let GEN = 0;                // goes up with every switch to another lamp; answers from before are dropped
-if(QHOST) $('#setPill').href = 'setup.htm?host=' + encodeURIComponent(QHOST);
+if(QHOST){ $('#setPill').href = 'setup.htm?host=' + encodeURIComponent(QHOST); $('#alarmPill').href = $('#setPill').href + '#alarm'; }
 
 /* ---------- updates ----------
    build.py writes the version below. Once a day (unless turned off in Settings → Maintenance) the page asks
@@ -573,9 +598,9 @@ let lampBusy = false;      // loadLamp() is asking the lamp for its lists
 
 /* ---------- transport ---------- */
 function setConn(kind, text){ const c=$('#conn'); c.className='pill conn '+kind; c.title=text; $('#connText').textContent=text; Lamps.conn(kind);
-  const sp=$('#setPill'); if(kind==='ok') sp.removeAttribute('aria-disabled'); else sp.setAttribute('aria-disabled','true');
+  const sp=$('#setPill'); for(const p of [sp, $('#alarmPill')]) if(kind==='ok') p.removeAttribute('aria-disabled'); else p.setAttribute('aria-disabled','true');
   /* no setup.htm next to this page (only the remote was uploaded): Settings opens the lamp's stock WLED settings */
-  if(kind==='ok' && !setupChecked){ setupChecked=1; (QHOST || HOST!==Lamps.self ? fetch(sp.href,{method:'HEAD',cache:'no-store'}) : lampFetch('/setup.htm',{method:'HEAD'})).then(r=>{ if(!r.ok){ noSetup=true; sp.href=BASE+'/settings'; updDot(); } }).catch(()=>{}); } }
+  if(kind==='ok' && !setupChecked){ setupChecked=1; (QHOST || HOST!==Lamps.self ? fetch(sp.href,{method:'HEAD',cache:'no-store'}) : lampFetch('/setup.htm',{method:'HEAD'})).then(r=>{ if(!r.ok){ noSetup=true; $('#alarmPill').hidden=true; sp.href=BASE+'/settings'; updDot(); } }).catch(()=>{}); } }
 let setupChecked = 0, noSetup = false;
 /* The lamp gets one request at a time: an ESP8266 stalls or restarts when several arrive together.
    A request that gets no answer in 8 s is dropped, so the ones behind it aren't stuck.
@@ -1162,6 +1187,12 @@ function renderTimer(){
   $('#nlPill').setAttribute('aria-label', on ? 'Sleep timer, '+Math.ceil(rem/60)+' minutes left' : 'Sleep timer');
 }
 
+/* ---------- the row of pills: fade at the side where it goes on ---------- */
+const pillBox = $('.pills');
+function pillFade(){ const x = pillBox.scrollLeft, m = pillBox.scrollWidth-pillBox.clientWidth; pillBox.classList.toggle('ml', x>4); pillBox.classList.toggle('mr', x<m-4); }
+pillBox.addEventListener('scroll', pillFade, {passive:true});
+if('ResizeObserver' in window){ const ro = new ResizeObserver(pillFade); ro.observe(pillBox); ro.observe($('.pills-in')); } else pillFade();
+
 /* ---------- toast ---------- */
 let tt; function toast(t){ const el=$('#toast'); el.textContent=t; el.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>el.classList.remove('show'), 2200); }
 
@@ -1172,7 +1203,7 @@ if(navigator.standalone) document.documentElement.classList.add('standalone');
   renderTiles();
   const tab = store.get('tab','color'); const tb = document.querySelector(`[data-tab="${tab}"]`); if(tb) tb.click();
   Lamps.mount({io: (h, p, o) => h===HOST && getLamp(p, o), pick: switchLamp,
-    state: () => S && !$('#conn').classList.contains('bad') && {on:!!S.on, bri:S.bri, fx:S.seg[0].fx, c:S.seg[0].col[0].slice(0,3)},
+    state: () => S && !$('#conn').classList.contains('bad') && {on:!!S.on, bri:S.bri, fx:S.seg[0].fx, c:S.seg[0].col[0].slice(0,3), sy:!!(S.udpn && S.udpn.send)}, say: toast,
     power: v => { if(S && !!S.on!==v) togglePower(); }});
   await startLamp();
   setTimeout(findLamps, 4000); setTimeout(findLamps, 45000);   // a lamp that has just started needs up to half a minute to see the others

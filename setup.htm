@@ -125,7 +125,6 @@ background:linear-gradient(90deg,rgba(var(--lamp),.9) 0 calc(var(--pad)*2 + var(
 .btn.primary{background:rgb(var(--lamp));color:#1a1520}
 .btn.danger{background:#e5484d;color:#fff}
 .btn.ghost{background:transparent;box-shadow:0 0 0 1px var(--line) inset}
-.btn.more{display:block;width:100%;margin-top:14px;padding:13px 14px;text-align:center}
 .list.grp{margin-top:14px}
 .list.nest{margin-top:10px}
 .bar.show~.toast{bottom:calc(130px + env(safe-area-inset-bottom))}
@@ -245,7 +244,7 @@ async function ask(h,p,o){
   try{const r=await fetch('http://'+h+p,Object.assign({cache:'no-store',signal:ac.signal},o));if(!r.ok)throw r.status;return await r.json()}finally{clearTimeout(t)}
 }
 async function probe(h){const j=await ask(h,'/json/si'),s=j.state,i=j.info;if(!i||!i.ver||!s)throw 0;const g=s.seg&&s.seg[0]||{};
-  return {n:i.name,m:i.mac,on:!!s.on,bri:s.bri,fx:g.fx,c:(g.col&&g.col[0]||[]).slice(0,3)}}
+  return {n:i.name,m:i.mac,on:!!s.on,bri:s.bri,fx:g.fx,c:(g.col&&g.col[0]||[]).slice(0,3),sy:!!(s.udpn&&s.udpn.send)}}
 /* ask self for its neighbours and add the new ones; gives the labels of the added lamps */
 async function find(){
   if(!on||busy)return[];busy=1;const add=[];
@@ -288,6 +287,13 @@ const CSS=`.top{position:relative;z-index:20}
 .lamp-sw{position:relative;flex:none;width:50px;height:30px;border:0;border-radius:15px;background:#3b3547;padding:0;transition:background .2s}
 .lamp-sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:9px;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
 .lamp-sw[aria-checked=true]{background:rgb(var(--lamp))}.lamp-sw[aria-checked=true]::after{transform:translateX(20px)}
+.lamp-sync{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;margin-bottom:6px;border:0;border-radius:16px;background:none;text-align:left;color:var(--text)}
+.lamp-sync>svg{flex:none;width:30px;height:30px;padding:5px;color:var(--muted)}
+.lamp-sync .tx{flex:1;min-width:0}.lamp-sync b{display:block;font-size:16px;font-weight:600}.lamp-sync small{display:block;margin-top:1px;font-size:13px;color:var(--muted)}
+.lamp-sync .ck{flex:none;display:grid;place-items:center;width:26px;height:26px;margin-right:12px;border-radius:9px;box-shadow:0 0 0 2px #5a5368 inset;transition:background .15s}
+.lamp-sync .ck svg{width:18px;height:18px;color:#1a1520;opacity:0}
+.lamp-sync[aria-checked=true] .ck{background:rgb(var(--lamp));box-shadow:none}.lamp-sync[aria-checked=true] .ck svg{opacity:1}
+.lamp-sync+.lamp-row{position:relative;margin-top:13px}.lamp-sync+.lamp-row::before{content:"";position:absolute;left:12px;right:12px;top:-7px;height:1px;background:var(--line)}
 .lamp-more{display:block;padding:12px;margin-top:2px;text-align:center;font-size:14px;font-weight:600;color:var(--muted);text-decoration:none}`;
 const glow=s=>!s||!s.on?'':s.fx?'background:conic-gradient(#ff9a5a,#ffd060,#7ade9c,#64a6ff,#a88aff,#ff80ac,#ff9a5a)':s.c.length==3?`background:rgb(${s.c.map(v=>+v||0)});box-shadow:0 0 12px rgba(${s.c.map(v=>+v||0)},.45)`:'';
 function draw(){
@@ -295,21 +301,40 @@ function draw(){
   document.documentElement.classList.toggle('multi',L.length>1);
   const c=L.find(x=>x.h==host);pill.querySelector('.nm').textContent=c?c.n||'Lamp':'';pill.querySelector('.sx').textContent=c?tail(c):'';
   if(pop.hidden)return;
-  const h=L.map(x=>{const s=ST[x.h],i=esc(x.h);return `<div class="lamp-row${x.h==host?' cur':''}"><button data-lamp="${i}" aria-current="${x.h==host}"><i style="${glow(s)}"></i><span class="tx"><b lang="zxx">${esc(label(x))}</b><small>${s==null?'Connecting…':!s?'No connection':s.on?'On · '+Math.max(1,Math.round(s.bri/2.55))+'%':'Off'}</small></span></button>${s?`<button class="lamp-sw" role="switch" aria-label="Power" aria-checked="${s.on}" data-lsw="${i}"></button>`:''}</div>`}).join('')+
+  const h=(L.length>1?`<button class="lamp-sync" role="checkbox" aria-checked="${synced()}" data-sync><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span class="tx"><b>Sync lamps</b><small>The same light on all of them</small></span><span class="ck" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></button>`:'')+L.map(x=>{const s=ST[x.h],i=esc(x.h);return `<div class="lamp-row${x.h==host?' cur':''}"><button data-lamp="${i}" aria-current="${x.h==host}"><i style="${glow(s)}"></i><span class="tx"><b lang="zxx">${esc(label(x))}</b><small>${s==null?'Connecting…':!s?'No connection':s.on?'On · '+Math.max(1,Math.round(s.bri/2.55))+'%':'Off'}</small></span></button>${s?`<button class="lamp-sw" role="switch" aria-label="Power" aria-checked="${s.on}" data-lsw="${i}"></button>`:''}</div>`}).join('')+
     `<a class="lamp-more" data-nav href="setup.htm${dev&&q.get('host')?'?host='+encodeURIComponent(self):''}#lamps">Add or remove lamps</a>`;
   if(h==shown)return;shown=h;
-  const f=document.activeElement,k=f&&pop.contains(f)&&(f.dataset.lamp?`[data-lamp="${f.dataset.lamp}"]`:f.dataset.lsw?`[data-lsw="${f.dataset.lsw}"]`:'');
+  const f=document.activeElement,k=f&&pop.contains(f)&&(f.dataset.lamp?`[data-lamp="${f.dataset.lamp}"]`:f.dataset.lsw?`[data-lsw="${f.dataset.lsw}"]`:f.dataset.sync!=null?'[data-sync]':'');
   pop.innerHTML=h;const e=k&&pop.querySelector(k);if(e)e.focus({preventScroll:true});
 }
 /* every lamp gets one small request, all lamps side by side */
-function refresh(){L.forEach(({h})=>{const own=h==host&&O.state&&O.state();if(own){ST[h]=own;return}
-  const t0=Date.now();probe(h).then(s=>{if((ST[h]&&ST[h].t||0)<t0){ST[h]=s;note({h,n:s.n,m:s.m});draw()}},()=>{ST[h]=0;draw()})});draw()}
-function open(v){if(v&&O.busy&&O.busy())return;pop.hidden=!v;pill.setAttribute('aria-expanded',v);clearInterval(timer);if(v){shown='';refresh();timer=setInterval(()=>document.hidden||refresh(),4000)}}
+function refresh(){L.forEach(({h})=>{const t0=Date.now();probe(h).then(s=>{if((ST[h]&&ST[h].t||0)<t0){ST[h]=s;note({h,n:s.n,m:s.m});draw()}},()=>{ST[h]=0;draw()})});draw()}
+function open(v){if(v&&O.busy&&O.busy())return;pop.hidden=!v;pill.setAttribute('aria-expanded',v);clearInterval(timer);if(v){shown='';const own=O.state&&O.state(),was=ST[host];if(own)ST[host]=was?Object.assign(own,{sy:was.sy}):own;refresh();timer=setInterval(()=>document.hidden||refresh(),4000)}}
 async function choose(h){open(false);if(h==host)return;if(O.before)await O.before();busy=0;host=h;W('cur',h);draw();O.pick(h)}
-function power(h,v){const s=ST[h];if(!s)return;ST[h]=Object.assign({},s,{on:v,t:Date.now()+1500});draw();
+/* ---------- the same light on every lamp ----------
+   WLED does it itself: a lamp that "sends" tells the others about every change of its light, from the app or its own
+   button (on/off, color, brightness, scene, sleep timer), with no phone needed. Kept in the lamps' settings, so every
+   phone sees the same state. Alarms, saved colors and other settings stay separate. */
+const synced=()=>L.some(x=>ST[x.h]&&ST[x.h].sy),send=(h,p,o)=>ask(h,p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});
+let syncing=0;
+async function setSync(v){
+  if(syncing||!ST[host])return;const say=()=>O.say&&O.say('A lamp didn’t answer. Turn it on and try again.');
+  if(v&&L.some(x=>!ST[x.h]))return say();   // all or nothing: half a sync would only confuse
+  syncing=1;const me=ST[host],live=L.map(x=>x.h).filter(h=>ST[h]),t=Date.now()+15000;let bad=0,light={};
+  for(const h of live)ST[h]=Object.assign({},ST[h],v?{on:me.on,bri:me.bri,fx:me.fx,c:me.c}:{},{sy:v,t});draw();
+  /* the lamp on screen is the one the others follow: they take its light right away, not at the next change */
+  if(v)try{const s=await ask(host,'/json/state'),g=s.seg[0],o={id:0};for(const k of['fx','sx','ix','pal','col','c1','c2','c3','o1','o2','o3'])if(g[k]!=null)o[k]=g[k];light={on:s.on,bri:s.bri,seg:[o]}}catch(e){}
+  for(const h of live)try{
+    await send(h,'/json/state',Object.assign({},h==host?{}:light,{udpn:v?{send:true,recv:true,nn:true}:{send:false,nn:true}}));
+    await send(h,'/json/cfg',{if:{sync:v?{send:{dir:true,btn:true,grp:1},recv:{bri:true,col:true,fx:true,grp:1}}:{send:{dir:false,btn:false}}}});
+  }catch(e){bad++;ST[h]=0}
+  for(const h of live)if(ST[h])ST[h].t=Date.now()+1000;
+  syncing=0;draw();if(bad)say();
+}
+function power(h,v){const s=ST[h];if(!s)return;for(const x of synced()?L:[{h}])if(ST[x.h])ST[x.h]=Object.assign({},ST[x.h],{on:v,t:Date.now()+1500});draw();
   if(h==host&&O.power)return O.power(v);
-  ask(h,'/json/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:v,v:true})}).catch(()=>{ST[h]=0;draw()})}
-/* o: io(h,path,opt) own way to the current lamp; state() its last known light; power(on); before() the switch; pick(h) do it; busy() */
+  send(h,'/json/state',{on:v}).catch(()=>{ST[h]=0;draw()})}
+/* o: io(h,path,opt) own way to the current lamp; state() its last known light; power(on); before() the switch; pick(h) do it; busy(); say(text) a toast */
 function mount(o){
   O=o;if(!on)return;
   const st=document.createElement('style');st.textContent=CSS;document.head.append(st);
@@ -320,7 +345,7 @@ function mount(o){
   pop=document.createElement('div');pop.className='lamp-pop';pop.id='lampPop';pop.hidden=true;document.querySelector('.top').append(pop);
   pill.onclick=()=>open(pop.hidden);
   pop.addEventListener('click',e=>{const a=e.target.closest('[data-lamp]'),s=e.target.closest('[data-lsw]');
-    if(s)power(s.dataset.lsw,s.getAttribute('aria-checked')!='true');else if(a)choose(a.dataset.lamp);else if(e.target.closest('a'))setTimeout(()=>open(false),0)});
+    if(e.target.closest('[data-sync]'))setSync(!synced());else if(s)power(s.dataset.lsw,s.getAttribute('aria-checked')!='true');else if(a)choose(a.dataset.lamp);else if(e.target.closest('a'))setTimeout(()=>open(false),0)});
   /* capture: other menus stop their clicks from bubbling */
   document.addEventListener('click',e=>{if(!pop.hidden&&!pop.contains(e.target)&&!pill.contains(e.target))open(false)},true);
   document.addEventListener('keydown',e=>{if(e.key=='Escape'&&!pop.hidden){open(false);pill.focus()}});
@@ -364,7 +389,7 @@ let C,D,I,PS=[],changed=new Set(),view='';
 const ACC=st('accent');if(ACC)document.documentElement.style.setProperty('--lamp',ACC);
 
 /* ---------- icons ---------- */
-const IC={bulb:'M9.5 18.5h5M10.5 21.5h3M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.7.5 1.1 1.2 1.1 2v.2h5.4v-.2c0-.8.4-1.5 1.1-2A6.5 6.5 0 0 0 12 2.5z',tool:'M14.7 6.3a4 4 0 0 0-5.3 5.3L3.5 17.5a1.4 1.4 0 0 0 2 2l5.9-5.9a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.1-.4-.4-2.1z',wifi:'M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0M12 19.5h.01',
+const IC={more:'M4 7h9M17 7h3M15 4.8v4.4M4 12h3M11 12h9M9 9.8v4.4M4 17h9M17 17h3M15 14.8v4.4',bulb:'M9.5 18.5h5M10.5 21.5h3M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.7.5 1.1 1.2 1.1 2v.2h5.4v-.2c0-.8.4-1.5 1.1-2A6.5 6.5 0 0 0 12 2.5z',tool:'M14.7 6.3a4 4 0 0 0-5.3 5.3L3.5 17.5a1.4 1.4 0 0 0 2 2l5.9-5.9a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.1-.4-.4-2.1z',wifi:'M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a15 15 0 0 1 20 0M12 19.5h.01',
 sos:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6',
 tag:'M4 4h7l9 9-7 7-9-9zM8.5 8.5h.01',
 moon:'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
@@ -469,6 +494,7 @@ const RB='Saving restarts the lamp, about 15 seconds.';
 const V={
 power:{t:'When power comes on',ic:'plug',own:1},
 alarm:{t:'Alarm',ic:'alarm',own:1},
+other:{t:'Other',ic:'more',s:'LEDs, time, WLED firmware',own:1},
 lang:{t:'Language',ic:'globe',v:()=>LANGS.find(l=>l[0]==myLang())[1],own:1},
 wifi:{t:'Wi‑Fi',ic:'wifi',s:c=>get(c,'nw.ins.0.ssid')||'Not set',
  d:'Change this when you get a new router or a new Wi‑Fi password. The lamp can only join 2.4 GHz networks.',
@@ -547,10 +573,10 @@ live:{t:'Light shows',ic:'live',
 sec:{t:'Security',ic:'lock',d:'Anyone on your Wi‑Fi can control and set up the lamp: WLED has no login. Keep the lamp off guest networks and never expose it to the internet.',
  f:[['sw','ota.aota','Developer updates','Allows ArduinoOTA uploads from a computer. Turn off if you don’t use them.'],
  ['x','Update lock and factory reset','A lock password and a full reset live on the classic WLED page.',()=>`<a class="btn" href="http://${HOST}/settings/sec">Open</a>`]]}};
-const GROUPS=[['power','alarm','sync','smart'],['wifi','lang','name','care']],ADV=['hardware','time','nightlight','live','firmware','sec'];
-/* Lamps: on the main list once there are several, under Other while there's one */
+/* the alarm isn't listed: it opens from its own button in the remote. Other holds what's rarely needed, on a page of its own */
+const GROUPS=[['power','smart'],['wifi','lang','name','care'],['other']],ADV=['hardware','time','sync','nightlight','live','firmware','sec'];
+/* Lamps: on the main list once there are several, in Other while there's one */
 if(Lamps.on)(Lamps.list.length>1?GROUPS[1]:ADV).unshift('lamps');
-let advOpen=false;
 
 /* ---------- small builders ---------- */
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -835,9 +861,10 @@ function home(){
   const fix=C.ap.behav==0||C.ap.behav==3?`<div class="alert"><b>Your lamp can get locked out</b><p>If your Wi‑Fi password changes, you won’t be able to reach the lamp. Tap Fix it to create a backup access point.</p>${bt('Fix it',fixAP,'primary')}</div>`:
     !C.ap.pskl&&C.ap.behav!=3?`<div class="alert"><b>Backup access point has no password</b><p>While it’s open, anyone nearby could change your lamp’s settings.</p><a class="btn primary" href="#sos">Add a password</a></div>`:'';
   return (newer()?banner():'')+`<div class="who"><span class="mini"></span><span><b>${esc(C.id.name.trim()||'Lamp')}</b><span>${I.wifi&&I.wifi.rssi?'On '+esc(get(C,'nw.ins.0.ssid'))+' · '+esc(I.ip):'Access point mode · '+esc(HOST)}</span></span></div>${fix}`+
-  GROUPS.map(ks=>`<div class="list grp">${ks.map(row).join('')}</div>`).join('')+
-  `<button class="btn ghost more" data-act="${act(()=>{advOpen=!advOpen;render()})}" aria-expanded="${advOpen}">${advOpen?'Hide':'Other'}</button>`+
-  (advOpen?`<div class="list grp">${ADV.map(row).join('')}<a class="item" href="http://${HOST}/settings"><span class="ic">${svg('ext')}</span><span class="tx"><span class="t">Classic WLED settings</span></span>${svg('chev','chev')}</a></div>`:'');
+  GROUPS.map(ks=>`<div class="list grp">${ks.map(row).join('')}</div>`).join('');
+}
+function other(){
+  return `<h1>Other</h1><div class="list" style="margin-top:18px">${ADV.map(row).join('')}<a class="item" href="http://${HOST}/settings"><span class="ic">${svg('ext')}</span><span class="tx"><span class="t">Classic WLED settings</span></span>${svg('chev','chev')}</a></div>`;
 }
 function row(k){
   const s=V[k],v=s.v?s.v(C,I):'',sub=typeof s.s=='function'?s.s(C,I):s.s;
@@ -867,10 +894,11 @@ function render(){
   const m=$('#main');
   view=(location.hash.slice(1)||qs.get('view')||'').replace(/[^a-z]/g,'');if(view=='home')view='';else if(view=='behavior')view='power';else if(!view&&HOST=='4.3.2.1'&&!DEMO)view='recovery';
   if(!C){m.innerHTML=`<h1>Settings</h1><div class="list" style="margin-top:22px">${'<div class="sk"></div>'.repeat(5)}</div>`;return}
-  const inSec=V[view];if(ADV.includes(view))advOpen=true;
-  $('#backT').textContent=inSec||view=='joined'?'Settings':'Lamp';
-  $('#back').href=inSec||view=='joined'?'#home':('app.htm'+(QHOST?'?host='+encodeURIComponent(QHOST):''));
-  m.innerHTML=`<div class="view">${view=='recovery'?recovery():view=='joined'?joined():view=='lang'?language():view=='power'?power():view=='alarm'?alarms():view=='lamps'?lampsView():inSec?section(view):'<h1>Settings</h1>'+home()}</div>`;
+  const inSec=V[view],deep=ADV.includes(view);
+  const up=view=='alarm'?0:inSec||view=='joined';   // the alarm belongs to the remote
+  $('#backT').textContent=deep?'Other':up?'Settings':'Lamp';
+  $('#back').href=deep?'#other':up?'#home':('app.htm'+(QHOST?'?host='+encodeURIComponent(QHOST):''));
+  m.innerHTML=`<div class="view">${view=='recovery'?recovery():view=='joined'?joined():view=='lang'?language():view=='power'?power():view=='alarm'?alarms():view=='lamps'?lampsView():view=='other'?other():inSec?section(view):'<h1>Settings</h1>'+home()}</div>`;
   document.title=(window.T||String)(inSec?V[view].t:'Lamp settings');
   m.querySelectorAll('.range').forEach(enh);
   if(view=='lamps')lookLamps();
@@ -984,6 +1012,7 @@ const pending=()=>[...changed].some(p=>!p.startsWith('nw.'))||BHD.size;
 /* switching lamps opens this page again for the other one; what isn't saved yet is saved first */
 Lamps.mount({io:(h,p,o)=>h==HOST&&READY.then(async()=>{const r=await api(p,o);if(!r.ok)throw r;return r.json()}),
   busy:()=>UP.s=='run'&&(toast('Updating… keep this page open.'),1),
+  say:t=>toast(t),
   before:async()=>{for(let i=0;i<40&&saving;i++)await new Promise(r=>setTimeout(r,150));if(pending())await save(1,1)},
   pick:()=>{localStorage.removeItem('lamp.accent');location.reload()}});   // the accent was the other lamp's colour
 async function load(){

@@ -80,7 +80,8 @@ Saved custom colors are kept on the lamp (in `colors.json`), so they're the same
 Put the app on each lamp (see [Install](#install-about-2-minutes)), then open it from any of them. The other WLED lamps on your Wi‑Fi are found on their own within a minute, and a button with the lamp's name appears at the top of the remote and the settings:
 
 - tap it to see every lamp, its color and brightness, and to turn any of them on or off;
-- tap a name to switch: the remote and the settings now work with that lamp. Colors, alarms and everything else stay separate for each lamp.
+- tick **Sync lamps** to give all of them the same light: on/off, brightness, color, scene and sleep timer follow whichever lamp you change, from the app or the lamp's own button. It's off until you turn it on. Alarms, saved colors and other settings stay separate;
+- tap a name to switch: the remote and the settings now work with that lamp. Each lamp keeps its own colors, alarms and settings.
 
 **Settings → Lamps** removes a lamp from the list or adds one by its address, if it isn't found. The list is kept on each phone. An update from the phone installs on every lamp in the list that has the app.
 
@@ -90,9 +91,11 @@ The app still opens from the lamp whose address you saved to the Home Screen. If
 
 Tap **Settings** at the top of the remote. Everyday things come first, in plain words, grouped without headings:
 
-- **When power comes on** (wait to be turned on, or light up as before or with a color or scene you choose), **Alarm** (the lamp lights up at a set time and days, fading in over a minute), **Sync with other lamps**, **Smart home & Siri** (ready-made Siri Shortcuts addresses for on/off, brightness, your colors and scenes, plus Alexa, Philips Hue and MQTT);
+- **When power comes on** (wait to be turned on, or light up as before or with a color or scene you choose), **Smart home & Siri** (ready-made Siri Shortcuts addresses for on/off, brightness, your colors and scenes, plus Alexa, Philips Hue and MQTT);
 - **Wi‑Fi** (the backup access point is inside it, see below), **Language**, **Lamp name**, **Maintenance** (updates, backup of settings and scenes, restart);
-- **Other**, folded away under a button: hardware (LEDs, wiring and the power supply limit), WLED's built-in sleep timer, light shows, WLED firmware, security and the classic WLED pages.
+- **Other**, a page of its own: hardware (LEDs, wiring and the power supply limit), time, WLED's own sync settings and built-in sleep timer, light shows, WLED firmware, security and the classic WLED pages.
+
+**Alarm** opens from its own button at the top of the remote, next to the sleep timer: the lamp lights up at a set time and days, fading in over a minute.
 
 Changes are saved to the lamp itself, the same settings the stock WLED pages edit. The stock pages stay at `http://LAMP-ADDRESS/settings` if you ever need them.
 
